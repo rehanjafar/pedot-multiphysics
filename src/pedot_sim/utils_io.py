@@ -189,5 +189,9 @@ def runtime_provenance():
     for file in sorted(Path(__file__).parent.glob("*.py")):
         digest.update(file.name.encode())
         digest.update(file.read_bytes())
-    return {"source_sha256": digest.hexdigest(), "python": platform.python_version(),
+    presentation = hashlib.sha256()
+    for file in sorted((Path(__file__).parent/"web").glob("*")):
+        if file.is_file():
+            presentation.update(file.name.encode()); presentation.update(file.read_bytes())
+    return {"source_sha256": digest.hexdigest(), "presentation_sha256": presentation.hexdigest(), "python": platform.python_version(),
             "packages": {name: version(name) for name in ("numpy", "scipy", "pandas", "matplotlib", "statsmodels", "jinja2", "plotly", "pillow")}}

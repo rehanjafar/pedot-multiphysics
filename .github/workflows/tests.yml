@@ -16,6 +16,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[dev]"
       - run: ruff check src tests --select F
+      - run: node --check src/pedot_sim/web/app.js
+      - run: node --test tests/test_live_view.js
       - run: pytest tests --cov=pedot_sim --cov-report=term-missing --cov-report=xml
         env:
           MPLBACKEND: Agg

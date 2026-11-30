@@ -1,3 +1,16 @@
+## 0.5.0 — live research observation and durable replay
+
+- Add a local research dashboard with actual solver states, pause/resume/cancel,
+  interactive network/potential/field views, completion graphs and published evidence.
+- Preserve every scalar integration record and up to 301 spatial frames, including
+  full-precision values, timestamps, source/display provenance and integrity checks.
+- Separate planned horizon, attachment, lattice gap and bridge outcomes; retain
+  partial observations without claiming completion or physical calibration.
+- Bound local requests and transport work, restrict origins and artifact paths,
+  isolate exported HTML, prevent conflicting workspace owners and detect interruption.
+- Add 44 observer, control, recovery, integrity and real HTTP tests. Correct the
+  residual diagnostic to scale by actual voltage, including exactly zero drive.
+
 ## 0.4.0 — traceable published evidence and scientific depictions
 
 - Bundle six attributed CC BY 4.0 numerical subsets (2,138 records), verify source/subset hashes and retain source row/column provenance. Flag the unresolved 10 Hz zero area; distinguish spatial SD from independent replication and reference-electrode CV from terminal voltage.

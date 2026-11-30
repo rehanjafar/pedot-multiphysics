@@ -7,5 +7,5 @@ with traceable numerical diagnostics and published experimental reference data.
 Author: Rehan Jafar
 """
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 __author__ = "Rehan Jafar"
