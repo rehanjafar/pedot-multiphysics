@@ -6,10 +6,13 @@ Read [Scientific basis and readiness](docs/SCIENTIFIC_BASIS.md) for primary pape
 
 ## Install and test
 
-Python 3.11+; from the repository directory:
+Python 3.11 or newer. Use a virtual environment from the repository directory:
 
 ```sh
+python -m venv .venv
+. .venv/bin/activate  # PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install -e '.[dev]'
+pedot-sim --help
 python -m pytest tests --cov=pedot_sim --cov-report=term-missing
 ```
 
@@ -23,6 +26,8 @@ See [Verification results](docs/VERIFICATION_RESULTS.md) for the checked benchma
 pedot-sim run-dendrite --config configs/example_dendrites.json --run-id seed42 --campaign-id wires_v1 --output-base data
 pedot-sim analyze-dendrites --campaign-id wires_v1 --output-base data
 ```
+
+Open `data/dendrites/wires_v1/seed42/views/index.html` for the run gallery or `data/dendrites/wires_v1/report.html` for the campaign summary. The default seed can reach the time limit without bridging; that is a valid model result, not a failed command. Use a new run or campaign ID when repeating a completed simulation instead of overwriting its output.
 
 Outputs are under `data/dendrites/wires_v1/`: each run has parameters, metadata, morphology snapshots, a morphology figure, timeseries and metrics. Campaign analysis writes `results.csv`, descriptive statistics, censor-aware `bridging_summary.csv` and `report.html`. Change the configuration seed and use a new run ID for independent realizations. Reusing a seed/condition is rejected as replication during analysis.
 
@@ -45,7 +50,7 @@ pedot-sim make-report --campaign-id strip_v3 --output-base data
 pedot-sim verify --config configs/example_verify.json --campaign-id verification_v4 --mesh-sizes 100 200 400 --output-base data
 ```
 
-Stage A imposes `J=kC` independently of voltage. B adds phenomenological field enhancement; C adds species migration (neutral EDOT defaults to charge zero); D uses a floating signed Butler–Volmer proxy and anodic deposition. These stages describe the **legacy floating-strip setup**, not directly driven wires. They omit explicit cathodic chemistry and growing geometry. The supplied stiff Stage A verification case uses a boundary-fitted graded mesh (`mesh_stretch=10`) and passes the unchanged 5% tolerance at the documented levels. Inspect the saved verification summary; this numerical result does not establish validity for other stages or experiments.
+Stage A imposes `J=kC` independently of voltage. B adds phenomenological field enhancement; C adds species migration (neutral EDOT defaults to charge zero); D uses a floating signed Butler–Volmer proxy and anodic deposition. These stages describe the **legacy floating-strip setup**, not directly driven wires. They omit explicit cathodic chemistry and growing geometry. The CLI prints thickness and its standard deviation in metres, using scientific notation so sub-micrometre differences remain visible. The supplied stiff Stage A verification case uses a boundary-fitted graded mesh (`mesh_stretch=10`) and passes the unchanged 5% tolerance at the documented levels. Inspect the saved verification summary; this numerical result does not establish validity for other stages or experiments.
 
 Transport couples masked theta diffusion and implicit consumption in one solve, followed by upwind migration. Backward Euler (`implicit_theta=1`) is the default; theta=0.5 requests Crank–Nicolson. The coupled splitting is first order. Waveform-dependent runs use at least 40 steps per period and include pulse/rest transitions as endpoints. Midpoint drive sampling and a final partial step prevent phase/end-time mistakes. `adaptive_dt=true` is rejected; `cfl_safety` controls migration substeps.
 

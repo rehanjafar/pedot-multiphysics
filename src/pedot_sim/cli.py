@@ -124,7 +124,7 @@ def _cmd_run_single(args: argparse.Namespace) -> int:
     print(f"  Mean thickness  : {metrics.get('mean_h', 0):.4e} m")
     print(f"  Max thickness   : {metrics.get('max_h', 0):.4e} m")
     print(f"  Peak/mean idx   : {metrics.get('AI', 0):.4f}")
-    print(f"  Uniformity idx  : {metrics.get('UI', 0):.4f}")
+    print(f"  Thickness std. : {metrics.get('UI', 0):.4e} m")
     print(f"  Depletion depth : {metrics.get('depletion_depth', 0):.4e} m")
     print(f"  Timescale ratio : {metrics.get('timescale_ratio', 0):.2f}")
     return 0
@@ -161,7 +161,7 @@ def _cmd_run_batch(args: argparse.Namespace) -> int:
         if "AI" in df.columns:
             print(f"  Mean AI : {df['AI'].astype(float).mean():.4f}")
         if "UI" in df.columns:
-            print(f"  Mean UI : {df['UI'].astype(float).mean():.4f}")
+            print(f"  Mean thickness std. : {df['UI'].astype(float).mean():.4e} m")
     return 0
 
 
@@ -213,9 +213,9 @@ def _cmd_verify(args: argparse.Namespace) -> int:
 
     if "UI" in df.columns:
         vals = df["UI"].astype(float)
-        n_bad_ui = (vals < -0.01).sum()
+        n_bad_ui = (vals < 0).sum()
         if n_bad_ui > 0:
-            issues.append(f"{n_bad_ui} runs have negative uniformity index")
+            issues.append(f"{n_bad_ui} runs have negative thickness standard deviation")
 
     # Check run directory count
     raw_dir = output_base / "simulated_raw" / args.campaign_id
@@ -334,9 +334,10 @@ def _cmd_validate(args):
 
 def _cmd_make_report(args: argparse.Namespace) -> int:
     """Generate a comprehensive HTML (+PDF) report for a campaign."""
+    from pedot_sim.utils_io import ensure_dir, safe_output_path
+
     output_base = Path(args.output_base)
-    agg_dir = output_base / "simulated_agg" / args.campaign_id
-    results_path = agg_dir / "results.csv"
+    results_path = safe_output_path(output_base, "simulated_agg", args.campaign_id, "results.csv")
 
     if not results_path.exists():
         print(f"ERROR: No results.csv found at {results_path}")
@@ -380,9 +381,10 @@ def _cmd_make_report(args: argparse.Namespace) -> int:
         data=df.to_dict(orient="records"),
     )
 
-    from pedot_sim.utils_io import ensure_dir
-    fallback_dir = ensure_dir(output_base / "reports" / args.campaign_id)
-    report_path = fallback_dir / f"report_{args.campaign_id}.html"
+    report_path = safe_output_path(
+        output_base, "reports", args.campaign_id, f"report_{args.campaign_id}.html"
+    )
+    ensure_dir(report_path.parent)
     report_path.write_text(html, encoding="utf-8")
     print(f"\nReport written to: {report_path}")
     return 0
