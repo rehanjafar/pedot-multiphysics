@@ -20,6 +20,9 @@ from types import SimpleNamespace
 
 import numpy as np
 from scipy.sparse.linalg import spsolve
+from scipy.ndimage import distance_transform_cdt
+
+from .progress import SimulationCancelled
 
 from .transport import _diffusion_operator
 from .utils_io import safe_output_path, save_json, save_npz, save_csv, runtime_provenance
@@ -116,7 +119,16 @@ def morphology_metrics(owner, initial, mobile_count, config, elapsed):
         raise ValueError("Aggregate inventory is not conserved")
     adjacent = ((owner[:, 1:]*owner[:, :-1] == 2).any()
                 or (owner[1:, :]*owner[:-1, :] == 2).any())
-    return {"deposited_cells": count, "left_deposited_cells": left,
+    # Minimum number of intervening fluid cells along a four-neighbor path.
+    # A diagonal corner contact is not conducting in this lattice model.
+    gap = max(0, int(distance_transform_cdt(owner != 2, metric="taxicab")[owner == 1].min())-1)
+    initial_gap = config.nx-2*config.wire_length
+    return {"minimum_gap_cells":gap, "initial_gap_cells":initial_gap,
+            "gap_closure_fraction":1.-gap/initial_gap,
+            "attachment_fraction":count/config.n_particles,
+            "inventory_error_cells":count+mobile_count-config.n_particles,
+            "horizon_fraction":elapsed/config.steps,
+            "deposited_cells": count, "left_deposited_cells": left,
             "right_deposited_cells": right, "mobile_aggregates": mobile_count,
             "area_asymmetry": (left-right)/count if count else None,
             "projected_coverage_fraction": count/int(np.sum(initial == 0)),
@@ -138,7 +150,7 @@ def dendrite_time_grid(config):
     return ends[np.r_[np.diff(ends)>32*np.finfo(float).eps*max(1,config.steps), True]]
 
 
-def simulate_dendrites(config: DendriteConfig):
+def simulate_dendrites(config: DendriteConfig, *, observer=None, control=None):
     """Stochastic, exclusion-lattice drift/diffusion with irreversible attachment.
 
     Hops use conservative upwind drift plus symmetric diffusion rates, subcycled
@@ -157,15 +169,35 @@ def simulate_dendrites(config: DendriteConfig):
     occupied[positions[:, 0], positions[:, 1]] = True
     snapshots, snapshot_times, records = [owner.copy()], [0.], []
     unit, residual = solve_network_potential(owner, 1.)
-    max_residual = residual
+    max_residual = 0.
     dirty = False
     directions = np.array([[0, 1], [0, -1], [1, 0], [-1, 0]])
     endpoints = dendrite_time_grid(config)
+    def emit_state(kind, index, elapsed, field, field_owner, field_time, applied, metrics):
+        if observer is None:
+            return
+        observer({"kind":kind, "model":"direct_wire_2d", "time":float(elapsed),
+            "interval_index":index, "total_intervals":len(endpoints)-1,
+            "planned_horizon":float(config.steps), "time_unit":"model_step",
+            "spatial_unit":"lattice_cell", "owner":owner.copy(),
+            "initial_owner":initial.copy(), "mobile_positions":positions[alive].copy(),
+            "potential_V":field.copy(), "potential_owner":field_owner.copy(),
+            "potential_time":float(field_time), "applied_voltage_V":float(applied),
+            "max_laplace_residual":max_residual, "metrics":dict(metrics)})
+
+    if control is not None:
+        control.checkpoint()
+    initial_voltage = float(pulsed(0., config.offset_V, config.amplitude_V,
+                                    1/config.period_steps, config.duty_cycle))
+    max_residual = residual*abs(initial_voltage)
+    emit_state("initial", 0, 0., unit*initial_voltage, owner, 0., initial_voltage,
+               morphology_metrics(owner, initial, int(alive.sum()), config, 0.))
     for step, (time, end) in enumerate(zip(endpoints[:-1], endpoints[1:])):
+        if control is not None:
+            control.checkpoint()
         dt = float(end-time)
         if dirty:
             unit, residual = solve_network_potential(owner, 1.)
-            max_residual = max(max_residual, residual)
         voltage = float(pulsed((time+end)/2, config.offset_V, config.amplitude_V,
                                1/config.period_steps, config.duty_cycle))
         V = unit*voltage
@@ -186,6 +218,8 @@ def simulate_dendrites(config: DendriteConfig):
         if substeps > 10000:
             raise ValueError("Transport rates require excessive subcycling; reduce mobility or voltage")
         for _ in range(substeps):
+            if control is not None:
+                control.checkpoint()
             for i in rng.permutation(np.flatnonzero(alive)):
                 y, x = positions[i]
                 k = int(np.searchsorted(np.cumsum(rates[y, x])*dt/substeps, rng.random()))
@@ -223,6 +257,8 @@ def simulate_dendrites(config: DendriteConfig):
         if int(end/config.snapshot_stride)>int(time/config.snapshot_stride) or metrics["bridged"]:
             snapshots.append(owner.copy())
             snapshot_times.append(float(end))
+        emit_state("final" if metrics["bridged"] or step==len(endpoints)-2 else "step",
+                   step+1, end, V, potential_owner, potential_time, voltage, metrics)
         if metrics["bridged"]:
             break
     if snapshot_times[-1] != metrics["elapsed_model_steps"]:
@@ -235,7 +271,7 @@ def simulate_dendrites(config: DendriteConfig):
             "max_laplace_residual": max_residual}
 
 
-def run_dendrite(config, run_id, output_base, campaign_id="dendrites"):
+def run_dendrite(config, run_id, output_base, campaign_id="dendrites", *, observer=None, control=None):
     """Save a reproducible morphology experiment, with units and calibration limits."""
     import pandas as pd
     config.validate()
@@ -244,7 +280,12 @@ def run_dendrite(config, run_id, output_base, campaign_id="dendrites"):
     run_dir.mkdir(exist_ok=False)
     save_json(asdict(config), run_dir/"params.json")
     try:
-        result = simulate_dendrites(config)
+        save_json({"status":"running", "provenance":runtime_provenance()}, run_dir/"metadata.json")
+        result = simulate_dendrites(config, observer=observer, control=control)
+        if control is not None:
+            control.checkpoint()
+        if observer is not None:
+            observer({"kind":"finalizing"})
         save_npz({key: result[key] for key in ("owner", "initial_owner", "mobile_positions", "snapshots", "snapshot_times", "potential_V", "potential_owner", "potential_time")}, run_dir/"morphology.npz")
         save_csv(pd.DataFrame(result["records"]), run_dir/"timeseries.csv")
         save_json(result["metrics"], run_dir/"metrics.json")
@@ -272,6 +313,9 @@ def run_dendrite(config, run_id, output_base, campaign_id="dendrites"):
         from .research_figures import dendrite_figures
         dendrite_figures(result, config, run_dir)
         return {"run_dir": str(run_dir), **result["metrics"]}
+    except SimulationCancelled as exc:
+        save_json({"status":"cancelled", "error":str(exc), "provenance":runtime_provenance()}, run_dir/"metadata.json")
+        raise
     except Exception as exc:
         save_json({"status": "failed", "error": str(exc)}, run_dir/"metadata.json")
         raise
