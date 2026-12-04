@@ -16,5 +16,6 @@
   "activation_voltage_V": 0.02,
   "seed": 42,
   "snapshot_stride": 20,
-  "integration_dt": 1.0
+  "integration_dt": 1.0,
+  "transport_scheme": "exponential"
 }
