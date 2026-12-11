@@ -306,6 +306,12 @@ def _cmd_analyze_dendrites(args):
     return 0
 
 
+def _cmd_serve_live(args):
+    from .live_server import serve_live
+    serve_live(args.output_base, args.port, args.open_browser)
+    return 0
+
+
 def _cmd_analyze_literature(args):
     from .literature import analyze_literature
     print(analyze_literature(args.output_dir))
@@ -564,6 +570,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_curate.add_argument("--output-dir", type=Path, required=True)
     p_vis = subparsers.add_parser("visualize-run", help="Generate offline 2D/3D galleries from archived values")
     p_vis.add_argument("--run-dir", type=Path, required=True)
+    p_live = subparsers.add_parser("serve-live", help="Run the local live 3D research viewer")
+    p_live.add_argument("--output-base", type=Path, default=Path("data/live_workspace"))
+    p_live.add_argument("--port", type=int, default=8765)
+    p_live.add_argument("--open-browser", action="store_true")
     return parser
 
 
@@ -572,6 +582,7 @@ def _build_parser() -> argparse.ArgumentParser:
 # ---------------------------------------------------------------------------
 
 _COMMAND_DISPATCH = {
+    "serve-live": _cmd_serve_live,
     "analyze-literature": _cmd_analyze_literature,
     "curate-literature": _cmd_curate_literature,
     "visualize-run": _cmd_visualize_run,

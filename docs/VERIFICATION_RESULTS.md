@@ -1,6 +1,28 @@
-# Verification record — 0.4.0
+# Verification record — 0.5.0
 
-Checked 11 November 2026. This record distinguishes tested numerical behavior from experimentally validated predictions. No fitted experimental dataset is claimed.
+Live workflow and full suite checked 30 November 2026. The 0.4 numerical/data
+evidence below was checked 11 November 2026 and is retained with its original
+scope. This record distinguishes tested numerical behavior from experimentally
+validated predictions. No fitted experimental dataset is claimed.
+
+## Live workflow revision
+
+- 308 Python tests pass locally on Python 3.14.7 with 78% overall statement coverage.
+  This includes 44 added live-workflow tests: unchanged seeded calculation under
+  observation, pause/resume parity, cancellation, completion definitions,
+  recorded-state hashes, modified-history detection, recovery, complete pagination,
+  real HTTP exchanges and local API boundaries. Runtime control has 100% statement
+  coverage; live recording 89%, HTTP serving 76%, and the direct-wire core 93%.
+- Three additional Node tests check the shipped browser math against affine electric fields, known oriented mesh volume and default form constraints. CI runs them alongside every Python version.
+- A zero-voltage test requires exactly zero field and dimensioned residual. The
+  residual diagnostic now scales by the actual applied voltage rather than the
+  auxiliary unit-voltage solve.
+- Actual browser checks cover changing 3D views, pause/resume, cancellation,
+  completion without a bridge, replay, scientific evidence, diagnostics, compact
+  layout and exported interactive HTML. See [the execution record](LIVE_RESEARCH.md#verification-evidence).
+- The full suite still includes the previous analytic, conservation, scientific
+  data, visual-export and workflow tests. No experimental accuracy claim follows
+  from adding a live viewer. The spatial growth calculation remains 2D.
 
 ## Software and package checks
 

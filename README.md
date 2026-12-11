@@ -16,9 +16,31 @@ pedot-sim --help
 python -m pytest tests --cov=pedot_sim --cov-report=term-missing
 ```
 
-GitHub checks use Ubuntu 22.04 and Python 3.11–3.15. Release 0.4 requires Python 3.11+ because Python 3.9/3.10 are [past upstream support](https://devguide.python.org/versions/); the development dependencies require the patched pytest 9.0.3 or later. Tests cover analytic diffusion/convergence, potential boundary conditions, conservation, waveform timing, direct-wire geometry feedback, seeded growth, invalid inputs, measurement comparisons and output workflows. Passing these tests is not experimental validation.
+GitHub checks use Ubuntu 22.04 and Python 3.11–3.15. Since release 0.4, the package requires Python 3.11+ because Python 3.9/3.10 are [past upstream support](https://devguide.python.org/versions/); the development dependencies require the patched pytest 9.0.3 or later. Tests cover analytic diffusion/convergence, potential boundary conditions, conservation, waveform timing, direct-wire geometry feedback, seeded growth, invalid inputs, measurement comparisons and output workflows. Passing these tests is not experimental validation.
 
 See [Verification results](docs/VERIFICATION_RESULTS.md) for the checked benchmark, reproducible commands, test scope and remaining evidence gaps.
+
+## Live research observatory
+
+```sh
+pedot-sim serve-live --output-base data/live_workspace --open-browser
+```
+
+The local dashboard opens at `http://127.0.0.1:8765/`. Start a direct-wire run,
+watch the actual solver advance, pause/resume or stop at numerical checkpoints,
+and replay recorded states. Rotate the illustrative network, electrical-potential
+surface or field-magnitude surface. Graphs show material attachment, gap closure,
+elapsed horizon, applied waveform, aggregate conservation and electrical residuals.
+Published experimental observations have their own evidence panel.
+
+Every integration record is retained; up to 301 spatial frames are sampled for
+display without invented intermediate growth. Downloads include CSV/JSON,
+numerical arrays, OBJ meshes and the completed scientific gallery. Interrupted or
+cancelled sessions remain inspectable and are explicitly incomplete. Restart with
+the same output directory to inspect saved sessions. The service binds only to this
+computer and serves its plotting library locally. See [Live workflow and data
+contract](docs/LIVE_RESEARCH.md) for controls, scientific interpretation, recording
+integrity, resource limits and the verified example.
 
 ## Direct-wire dendrite research
 

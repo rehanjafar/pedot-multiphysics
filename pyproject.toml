@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pedot-multiphysics"
-version = "0.4.0"
+version = "0.5.0"
 description = "Multiphysics simulation of PEDOT electropolymerization"
 readme = "README.md"
 license = "MIT AND CC-BY-4.0"
@@ -60,7 +60,7 @@ pedot-sim = "pedot_sim.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pedot_sim = ["templates/*.j2", "datasets/janzakova2021/*.csv", "datasets/janzakova2021/*.json", "datasets/janzakova2021/*.md"]
+pedot_sim = ["web/*.html", "web/*.css", "web/*.js", "templates/*.j2", "datasets/janzakova2021/*.csv", "datasets/janzakova2021/*.json", "datasets/janzakova2021/*.md"]
 
 [tool.ruff]
 line-length = 100
