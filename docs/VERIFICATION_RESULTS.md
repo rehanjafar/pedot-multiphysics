@@ -34,10 +34,11 @@ These results establish agreement for this benchmark and these output measures. 
 
 ## Direct-wire execution evidence
 
-Thirty independent runs of `configs/example_dendrites.json`, ten seeds at each period of 20, 40 and 80 model steps, completed through the real batch workflow. The [ensemble summary](verification/dendrite_ensemble_summary.csv) retains bridge probability with Wilson intervals, censor counts and restricted mean time. These are model outcomes in lattice/model units, not measured fabrication performance or a validated frequency optimum. Full figures, metadata and morphology arrays can be regenerated with:
+Thirty independent runs of the **legacy upwind** example, ten seeds at each period of 20, 40 and 80 model steps, completed through the real batch workflow. The [ensemble summary](verification/dendrite_ensemble_summary.csv) retains bridge probability with Wilson intervals, censor counts and restricted mean time. These are model outcomes in lattice/model units, not measured fabrication performance or a validated frequency optimum. The retained table has not been recomputed for the new exponential scheme. To replay the upwind setup on the current revision, extract the original example JSON (which has no scheme key and is therefore interpreted as upwind) and select a fresh campaign ID. For strict historical reproduction, use the original revision and dependency versions rather than the current renderer and campaign fingerprint:
 
 ```sh
-pedot-sim run-dendrite-batch --config configs/example_dendrites.json --campaign-id wire_ensemble_v1 --periods 20 40 80 --replicates 10 --output-base data
+git show f1e4f13fd8e5e7e097f4f52f7929f3e11ef1ae04:configs/example_dendrites.json > legacy_upwind.json
+pedot-sim run-dendrite-batch --config legacy_upwind.json --campaign-id wire_ensemble_upwind_replay --periods 20 40 80 --replicates 10 --output-base data
 ```
 
 ## Evidence still required
@@ -51,6 +52,6 @@ The original 2,608,639-byte dataset was checked against its published MD5 and th
 
 Twenty-one additional checks cover oriented mesh volume/shared faces/OBJ indexing, missing and invalid inputs, actual PNG/SVG/HTML exports and linked files, offline JavaScript, plotted values versus CSV records, impedance coordinate identities, exact cumulative energy, saved pre-attachment fields, graded growth-rate weights, every-step mass budgets, and timestamped GIFs. The final 21-test subset was rerun after caption and depth-label improvements. Published 3D interaction was also inspected in a browser; static frequency, growth, network and boundary-layer figures were inspected visually.
 
-All 30 independent direct-wire runs reached 400 model steps without a bridge. This is a censored observation: each period has 0/10 bridges and a Wilson 95% upper bound of about 0.278, not evidence that bridging is impossible. The six-run strip refinement study was repeated with all new required galleries and passed the unchanged 5% acceptance threshold. No physical 3D volume, experimental repeatability interval or calibrated manufacturing optimum is claimed.
+All 30 historical upwind direct-wire runs reached 400 model steps without a bridge. This is a censored observation: each period has 0/10 bridges and a Wilson 95% upper bound of about 0.278, not evidence that bridging is impossible. The six-run strip refinement study was repeated with all new required galleries and passed the unchanged 5% acceptance threshold. No physical 3D volume, experimental repeatability interval or calibrated manufacturing optimum is claimed.
 
 The evidence package includes exact simulation-source and environment fingerprints, complete state arrays, every-step CSV budgets, 30 OBJ meshes, static/interactive galleries and a recorded-profile animation. Numerical archives retain their original provenance. Separately recorded rendering provenance identifies the final cosmetic depth-label revision; the source snapshot used for the simulations is retained and hash verified. The final published-data caption specifies that post-growth impedance was recorded in 1 mM NaPSS without EDOT/BQ.

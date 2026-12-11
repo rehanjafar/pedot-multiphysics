@@ -45,7 +45,11 @@ def assert_gallery(root):
         if "interactive" in figure:
             parser = Links()
             parser.feed((root / figure["interactive"]).read_text())
-            assert "plotly.min.js" in parser.links
+            if figure.get("interactive_label") == "Scrub recorded growth":
+                assert "../morphology.npz" in parser.links
+                assert "plotly.min.js" not in parser.links
+            else:
+                assert "plotly.min.js" in parser.links
             for link in parser.links:
                 assert (root / link).is_file()
     return manifest

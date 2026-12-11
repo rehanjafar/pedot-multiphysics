@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Growth explorer · PEDOT model</title>
+<style>
+:root{color-scheme:light;--ink:#163047;--muted:#456074;--line:#d7e1e8;--blue:#2463a6;--orange:#cf7523;background:#ecf2f6;color:var(--ink)}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:clamp(18px,5vw,58px)}
+.eyebrow{display:block;margin:18px 0 8px;font-size:.75rem;letter-spacing:.14em;font-weight:760;text-transform:uppercase;color:#006b62}
+h1{font-size:clamp(2rem,6vw,3.7rem);letter-spacing:-.045em;line-height:1.05;margin:0}.lede{max-width:65ch;color:var(--muted)}
+a{color:var(--blue)}article{background:white;margin:26px 0;padding:clamp(14px,3vw,30px);border:1px solid var(--line);border-radius:16px}
+.measurements,.controls,.legend{display:flex;gap:12px;flex-wrap:wrap}.measurements>div{background:#f0f5f8;border-radius:10px;flex:1 1 120px;padding:10px 14px}
+dt{font-size:.78rem;color:var(--muted)}dd{margin:2px 0 0;font:700 1.25rem ui-monospace,monospace;font-variant-numeric:tabular-nums}
+figure{margin:20px 0}.plot{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px;place-items:center}
+.plot>span{writing-mode:vertical-rl;transform:rotate(180deg);font-size:.78rem}.surface{width:100%;min-width:0}
+canvas{display:block;width:100%;height:auto;border:1px solid var(--line);image-rendering:pixelated;background:#f4f7fa}
+.ticks{display:flex;justify-content:space-between;gap:6px;color:var(--muted);font-size:.76rem;font-variant-numeric:tabular-nums}
+.legend{margin-top:14px;font-size:.8rem;color:var(--muted)}.legend span:before{content:"";width:.78em;height:.78em;display:inline-block;background:var(--swatch);border:1px solid #8da1ae;border-radius:2px;margin-right:.35em}
+label{display:block;font-weight:650;font-size:.85rem}input[type=range]{height:34px;width:100%;accent-color:var(--blue)}.controls{align-items:center}
+button{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:7px;background:#f6f9fc;padding:.36rem .75rem;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+output,.note{color:var(--muted);font-size:.86rem}footer{color:var(--muted);max-width:76ch;font-size:.92rem}
+</style>
+</head>
+<body><main>
+<a href="index.html">← Run gallery</a><span class="eyebrow">Direct-wire model · recorded states</span>
+<h1>Growth explorer</h1>
+<p class="lede">Scrub the recorded lattice. Orange and blue show aggregate deposits on the driven and grounded conducting networks; original wires are darker.</p>
+<article>
+<dl class="measurements"><div><dt>Elapsed [model steps]</dt><dd id="time">–</dd></div><div><dt>Driven deposited cells</dt><dd id="driven">–</dd></div><div><dt>Grounded deposited cells</dt><dd id="grounded">–</dd></div></dl>
+<figure><div class="plot"><span>y [lattice cells] ↑</span><div class="surface">
+<canvas aria-label="Recorded lattice. The lower-left cell is the coordinate origin."></canvas><div class="ticks"><span>0</span><span>x [lattice cells] →</span><span id="max-x"></span></div>
+</div></div><figcaption class="legend">
+<span style="--swatch:#f4f7fa">Open lattice</span><span style="--swatch:#7f390f">Driven wire</span><span style="--swatch:#cf7523">Driven deposit</span>
+<span style="--swatch:#153a67">Grounded wire</span><span style="--swatch:#2463a6">Grounded deposit</span></figcaption></figure>
+<label for="frame">Recorded frame</label><input id="frame" type="range" min="0" max="0" step="1" value="0">
+<div class="controls"><button id="prev" type="button">Previous</button><button id="play" type="button">Play</button><button id="next" type="button">Next</button><output id="position" for="frame" aria-live="polite"></output></div>
+<p id="coverage" class="note"></p><noscript><p>Enable JavaScript for the explorer, or use the gallery’s static figures.</p></noscript>
+</article>
+<footer>This is an exploratory model. Lattice cells and model steps are not metres or seconds. A count is a count of occupied lattice cells, not polymer mass. Playback advances between recorded frames at a fixed viewing speed; it does not interpolate shapes or represent physical time. The <a href="../morphology.npz">archived arrays</a> are the numerical record.</footer></main>
+<script type="application/json" id="growth-data">__GROWTH_DATA__</script>
+<script>
+'use strict';
+const data = JSON.parse(document.getElementById('growth-data').textContent);
+const el = id => document.getElementById(id), slider=el('frame'), canvas=document.querySelector('canvas');
+const ctx=canvas.getContext('2d'); canvas.width=data.width; canvas.height=data.height;
+const palette=[[244,247,250],[207,117,35],[36,99,166],[127,57,15],[21,58,103]];
+const initial=atob(data.initial); const pixel=ctx.createImageData(data.width,data.height);
+let index=0, timer=null;
+const last=data.frames.length-1;
+slider.max=last; el('max-x').textContent=data.width-1;
+el('coverage').textContent=data.frames.length===data.recorded
+  ? 'Showing all ' + data.recorded + ' recorded frames.'
+  : 'Showing ' + data.frames.length + ' of ' + data.recorded + ' recorded frames, sampled without interpolation. The archive retains all frames.';
+function stop(){if(timer!==null){clearInterval(timer);timer=null}el('play').textContent='Play'}
+function render(i){
+  index=Math.min(last,Math.max(0,i)); const f=data.frames[index], positions=atob(f.cells);
+  for(let y=0;y<data.height;y++)for(let x=0;x<data.width;x++){
+    const source=y*data.width+x, dest=((data.height-1-y)*data.width+x)*4;
+    const label=positions.charCodeAt(source) + (initial.charCodeAt(source) ? 2 : 0);
+    const c=palette[label]; pixel.data.set([c[0],c[1],c[2],255],dest);
+  }
+  ctx.putImageData(pixel,0,0); slider.value=index;
+  el('time').textContent=new Intl.NumberFormat('en',{maximumSignificantDigits:8}).format(f.time);
+  el('driven').textContent=f.driven; el('grounded').textContent=f.grounded;
+  el('position').textContent='Archive frame ' +(f.sourceIndex+1)+' of '+data.recorded;
+  slider.setAttribute('aria-valuetext',el('position').textContent+' at '+el('time').textContent+' model steps');
+  el('prev').disabled=index===0; el('next').disabled=index===last; el('play').disabled=last===0;
+}
+slider.addEventListener('input',()=>{stop();render(Number(slider.value))});
+el('prev').addEventListener('click',()=>{stop();render(index-1)});
+el('next').addEventListener('click',()=>{stop();render(index+1)});
+el('play').addEventListener('click',()=>{
+  if(timer!==null){stop();return} if(index===last)render(0);
+  el('play').textContent='Pause';
+  timer=setInterval(()=>{render(index+1);if(index===last)stop()},280);
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+render(0);
+</script></body></html>
