@@ -20,6 +20,7 @@ from .figure_style import (
     save_interactive,
     write_gallery,
 )
+from .growth_explorer import write_growth_explorer
 from .viz3d import network_3d
 
 
@@ -120,16 +121,19 @@ def dendrite_figures(result, config, run_dir):
                 ylabel="y [cells]",
                 title=f"t = {result['snapshot_times'][index]:.3g} model steps",
             )
-        entries.append(
-            save_figure(
-                fig,
-                root,
-                "growth_sequence",
-                "How did the networks develop?",
-                "Selected recorded snapshots, with their actual timestamps; no intermediate branch shapes are synthesized.",
-                "recorded model states",
-            )
+        sequence = save_figure(
+            fig,
+            root,
+            "growth_sequence",
+            "How did the networks develop?",
+            "Selected recorded snapshots, with their actual timestamps; no intermediate branch shapes are synthesized.",
+            "recorded model states",
         )
+        sequence["interactive"] = write_growth_explorer(
+            root, result["snapshots"], result["snapshot_times"], initial
+        )
+        sequence["interactive_label"] = "Scrub recorded growth"
+        entries.append(sequence)
         fig, axes = plt.subplots(1, 3, figsize=(13, 3.8), layout="constrained")
         axes[0].plot(records.step, records.left_deposited_cells, color=ORANGE, label="Driven")
         axes[0].plot(records.step, records.right_deposited_cells, color=BLUE, label="Grounded")

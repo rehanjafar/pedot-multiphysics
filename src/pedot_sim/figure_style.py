@@ -104,7 +104,8 @@ def write_gallery(directory, title, subtitle, figures, notes, downloads=()):
         interactive = figure.get("interactive")
         links = f'<a href="{esc(figure["png"], quote=True)}">PNG</a> <a href="{esc(figure["svg"], quote=True)}">SVG</a>'
         if interactive:
-            links += f' <a href="{esc(interactive, quote=True)}">Explore in 3D</a>'
+            label = esc(figure.get("interactive_label", "Explore in 3D"))
+            links += f' <a href="{esc(interactive, quote=True)}">{label}</a>'
         cards.append(
             '<article><span class="badge">'
             + esc(figure["origin"])

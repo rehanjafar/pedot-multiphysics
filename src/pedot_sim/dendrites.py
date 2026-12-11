@@ -29,6 +29,9 @@ from .utils_io import safe_output_path, save_json, save_npz, save_csv, runtime_p
 from .waveforms import pulsed
 
 
+HOP_DIRECTIONS = np.array([[0, 1], [0, -1], [1, 0], [-1, 0]])
+
+
 @dataclass
 class DendriteConfig:
     nx: int = 61
@@ -49,6 +52,7 @@ class DendriteConfig:
     activation_voltage_V: float = .02
     seed: int = 42
     snapshot_stride: int = 20
+    transport_scheme: str = "exponential"
 
     def validate(self):
         for name in ("nx", "ny", "wire_length", "wire_width", "n_particles", "steps", "snapshot_stride"):
@@ -67,7 +71,9 @@ class DendriteConfig:
             raise ValueError("seed must be a nonnegative integer")
         if self.species_charge_sign not in (-1, 0, 1):
             raise ValueError("species_charge_sign must be -1, 0 or 1")
-        if not all(np.isfinite(v) for v in asdict(self).values()):
+        if self.transport_scheme not in ("exponential", "upwind"):
+            raise ValueError("transport_scheme must be exponential or upwind")
+        if not all(np.isfinite(v) for k, v in asdict(self).items() if k != "transport_scheme"):
             raise ValueError("All dendrite parameters must be finite")
         if self.integration_dt <= 0:
             raise ValueError("integration_dt must be positive")
@@ -150,13 +156,68 @@ def dendrite_time_grid(config):
     return ends[np.r_[np.diff(ends)>32*np.finfo(float).eps*max(1,config.steps), True]]
 
 
+
+def fitted_hop_rates(drift, diffusion):
+    """One-way Scharfetter–Gummel rates for unit lattice edges.
+
+    Drift is the signed cell-to-cell bias in model-time units and diffusion
+    is the unbiased one-way hop rate. For nonzero diffusion, the paired
+    positive rate q(bias) and reverse rate q(-bias) have ratio exp(bias/D).
+    """
+    drift = np.asarray(drift, dtype=float)
+    if diffusion == 0:
+        return np.maximum(drift, 0.)
+    rates = np.full(drift.shape, diffusion, dtype=float)
+    # Dividing finite drift by a very small D can reach infinity, which
+    # correctly evaluates to the purely directed asymptote below.
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        pe = drift / diffusion
+        small = np.abs(pe) < 1e-4
+        rates[small] += drift[small] * (.5 + pe[small] / 12.)
+        positive, negative = pe >= 1e-4, pe <= -1e-4
+        rates[positive] = drift[positive] / -np.expm1(-pe[positive])
+        rates[negative] = (-drift[negative] * np.exp(pe[negative])
+                           / -np.expm1(pe[negative]))
+    rates[~np.isfinite(drift)] = np.nan
+    return rates
+
+
+def network_hop_rates(potential, config):
+    """Rates in +x, -x, +y, -y order, with no flux through the exterior."""
+    potential = np.asarray(potential, dtype=float)
+    diffusion = config.diffusion_cells2_per_step
+    rates = np.empty((*potential.shape, len(HOP_DIRECTIONS)))
+    for k, (dy, dx) in enumerate(HOP_DIRECTIONS):
+        dest = np.roll(potential, (-dy, -dx), (0, 1))
+        drift = -config.species_charge_sign * config.mobility_cells2_per_V_step * (dest-potential)
+        rates[:, :, k] = (fitted_hop_rates(drift, diffusion)
+                          if config.transport_scheme == "exponential"
+                          else diffusion + np.maximum(drift, 0.))
+        if dx == 1:
+            rates[:, -1, k] = 0.
+        elif dx == -1:
+            rates[:, 0, k] = 0.
+        elif dy == 1:
+            rates[-1, :, k] = 0.
+        else:
+            rates[0, :, k] = 0.
+    return rates
+
+
+def read_dendrite_parameters(path):
+    """Preserve the original upwind scheme for legacy JSON with no explicit scheme."""
+    payload = json.loads(Path(path).read_text())
+    payload.setdefault("transport_scheme", "upwind")
+    return payload
+
+
 def simulate_dendrites(config: DendriteConfig, *, observer=None, control=None):
     """Stochastic, exclusion-lattice drift/diffusion with irreversible attachment.
 
-    Hops use conservative upwind drift plus symmetric diffusion rates, subcycled
+    Hops use exponentially fitted edge rates (or legacy upwind), subcycled
     so total move probability <=0.8. Failed hops reflect at walls, conductors and
-    other aggregates. Attachment is tested each integration interval using a time-scaled hazard. Stop at first
-    bridge: an ideal conductor connecting unequal imposed potentials is invalid.
+    other aggregates. Attachment is tested each integration interval with a
+    time-scaled hazard. Stop at first bridge: the ideal short has no solution.
     """
     config.validate()
     rng = np.random.default_rng(config.seed)
@@ -171,7 +232,6 @@ def simulate_dendrites(config: DendriteConfig, *, observer=None, control=None):
     unit, residual = solve_network_potential(owner, 1.)
     max_residual = 0.
     dirty = False
-    directions = np.array([[0, 1], [0, -1], [1, 0], [-1, 0]])
     endpoints = dendrite_time_grid(config)
     def emit_state(kind, index, elapsed, field, field_owner, field_time, applied, metrics):
         if observer is None:
@@ -204,28 +264,23 @@ def simulate_dendrites(config: DendriteConfig, *, observer=None, control=None):
         potential_owner = owner.copy()
         potential_time = float((time+end)/2)
         max_residual = max(max_residual, residual*abs(voltage))
-        # Face rates toward each neighbor; no particle flux across external walls.
-        rates = np.zeros((*owner.shape, 4))
-        for k, (dy, dx) in enumerate(directions):
-            dest = np.roll(V, (-dy, -dx), (0, 1))
-            drift = -config.species_charge_sign*config.mobility_cells2_per_V_step*(dest-V)
-            rates[:, :, k] = config.diffusion_cells2_per_step+np.maximum(drift, 0.)
-            if dx == 1: rates[:, -1, k] = 0
-            if dx == -1: rates[:, 0, k] = 0
-            if dy == 1: rates[-1, :, k] = 0
-            if dy == -1: rates[0, :, k] = 0
-        substeps = max(1, int(np.ceil(dt*np.max(rates.sum(axis=2))/.8)))
+        rates = network_hop_rates(V, config)
+        move_budget = dt * np.max(rates.sum(axis=2)) / .8
+        if not np.isfinite(move_budget):
+            raise ValueError("Nonfinite transport rates; reduce mobility or voltage")
+        substeps = max(1, int(np.ceil(move_budget)))
         if substeps > 10000:
             raise ValueError("Transport rates require excessive subcycling; reduce mobility or voltage")
+        hop_cdf = np.cumsum(rates, axis=2) * dt / substeps
         for _ in range(substeps):
             if control is not None:
                 control.checkpoint()
             for i in rng.permutation(np.flatnonzero(alive)):
                 y, x = positions[i]
-                k = int(np.searchsorted(np.cumsum(rates[y, x])*dt/substeps, rng.random()))
+                k = int(np.searchsorted(hop_cdf[y, x], rng.random()))
                 if k == 4:
                     continue
-                yy, xx = positions[i]+directions[k]
+                yy, xx = positions[i]+HOP_DIRECTIONS[k]
                 if 0 <= yy < config.ny and 0 <= xx < config.nx and owner[yy, xx] == 0 and not occupied[yy, xx]:
                     occupied[y, x] = False
                     occupied[yy, xx] = True
@@ -237,7 +292,7 @@ def simulate_dendrites(config: DendriteConfig, *, observer=None, control=None):
         for i in rng.permutation(np.flatnonzero(alive)):
             y, x = positions[i]
             candidates = []
-            for dy, dx in directions:
+            for dy, dx in HOP_DIRECTIONS:
                 yy, xx = y+dy, x+dx
                 if 0 <= yy < config.ny and 0 <= xx < config.nx and owner[yy, xx]:
                     label = int(owner[yy, xx])
@@ -292,6 +347,7 @@ def run_dendrite(config, run_id, output_base, campaign_id="dendrites", *, observ
         save_json({"provenance": runtime_provenance(), "status": "completed", "max_laplace_residual": result["max_laplace_residual"],
                    "spatial_unit": "lattice_cell", "time_unit": "model_step",
                    "experimental_validation": "not_established", "seed": config.seed,
+                   "transport_scheme": config.transport_scheme,
                    "source": "https://doi.org/10.1038/s41598-022-10082-6",
                    "limitations": ["No mapping to physical length, time, concentration, yield or energy.",
                        "Ideal conducting deposits; no interfacial impedance or explicit counter-reaction.",
@@ -322,7 +378,7 @@ def run_dendrite(config, run_id, output_base, campaign_id="dendrites", *, observ
 
 
 def load_dendrite_config(path):
-    config = DendriteConfig(**json.loads(Path(path).read_text()))
+    config = DendriteConfig(**read_dendrite_parameters(path))
     config.validate()
     return config
 
@@ -339,7 +395,7 @@ def analyze_dendrite_campaign(campaign_id, output_base):
         if json.loads((directory/"metadata.json").read_text()).get("status") != "completed":
             continue
         rows.append({"run_id": directory.name,
-                     **asdict(DendriteConfig()), **json.loads((directory/"params.json").read_text()),
+                     **asdict(DendriteConfig()), **read_dendrite_parameters(directory/"params.json"),
                      **json.loads((directory/"metrics.json").read_text())})
     if not rows:
         raise ValueError("No completed dendrite runs")

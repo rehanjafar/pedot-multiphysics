@@ -43,8 +43,12 @@ def encode_json(value):
 def validate_live_config(values):
     if not isinstance(values, dict):
         raise ValueError("Configuration must be a JSON object")
-    if any(type(value) not in (int, float) for value in values.values()):
-        raise ValueError("All configuration values must be numbers, not booleans or strings")
+    for field, value in values.items():
+        if field == "transport_scheme":
+            if type(value) is not str or value not in ("exponential", "upwind"):
+                raise ValueError("Transport scheme must be exponential or upwind")
+        elif type(value) not in (int, float):
+            raise ValueError("Numeric configuration values must be numbers, not booleans or strings")
     config = DendriteConfig(**values)
     config.validate()
     if config.nx * config.ny > MAX_CELLS or config.n_particles > MAX_PARTICLES:

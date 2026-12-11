@@ -21,8 +21,26 @@ function configForm(){
    const lab=document.createElement('label');lab.htmlFor='cfg-'+key;lab.textContent=label;
    const input=document.createElement('input');Object.assign(input,{type:'number',id:'cfg-'+key,name:key,min:String(min),max:String(max),step:String(step),required:true,value:defaults[key]});
    const small=document.createElement('small');small.textContent=unit;box.append(lab,input,small);grid.append(box);
-  }detail.append(grid);$('config-fields').append(detail);
+  }
+  if(group==='Aggregate dynamics'){
+   const box=document.createElement('div');box.className='field';
+   const label=document.createElement('label');label.htmlFor='cfg-transport_scheme';label.textContent='Transport scheme';
+   const select=document.createElement('select');select.id=label.htmlFor;select.name='transport_scheme';
+   for(const [value,text] of [['exponential','Exponential'],['upwind','Legacy upwind']]){
+    const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option);
+   }
+   select.value=defaults.transport_scheme;
+   box.append(label,select);grid.append(box);
+  }
+  detail.append(grid);$('config-fields').append(detail);
  }
+}
+function readRunConfig(form, initial){
+ const config={...initial};
+ for(const input of form.querySelectorAll('input'))config[input.name]=Number(input.value);
+ const scheme=form.querySelector('#cfg-transport_scheme');
+ if(scheme)config.transport_scheme=scheme.value;
+ return config;
 }
 function error(message){$('error').textContent=message;$('error').hidden=!message;}
 async function api(path,body){
@@ -119,7 +137,7 @@ function setStatus(run){
  $('frame-note').textContent='Render stride: '+run.frame_stride+' intervals · '+run.record_count+' scalar records'+(records.length<run.record_count?' · loading history '+records.length+'/'+run.record_count:'');
  $('provenance').textContent=JSON.stringify({model:run.model,experimental_validation:run.experimental_validation,config:run.config,recording_provenance:run.provenance,current_viewer_provenance:viewerProvenance,termination_reason:run.termination_reason},null,2);
  if(run.error)error(run.error);
- const facts=[['Session',run.id],['Integration intervals',row?number(row.interval_index)+' / '+number(row.total_intervals):'—'],['Elapsed wall time',number(run.wall_elapsed_s,1)+' s'],['Paused wall time',number(run.paused_wall_s,1)+' s'],['Numerical state',run.status],['Experimental validation','Not established']];
+ const facts=[['Session',run.id],['Integration intervals',row?number(row.interval_index)+' / '+number(row.total_intervals):'—'],['Elapsed wall time',number(run.wall_elapsed_s,1)+' s'],['Paused wall time',number(run.paused_wall_s,1)+' s'],['Numerical state',run.status],['Transport scheme',run.config.transport_scheme||'upwind (legacy recording)'],['Experimental validation','Not established']];
  $('run-facts').replaceChildren();for(const [name,value]of facts){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=name;dd.textContent=value;$('run-facts').append(dt,dd);}
  const assets=[['Session & parameters','recording/session.json']];
  if(run.record_count)assets.push(['Every-step history','recording/history.jsonl']);
@@ -176,7 +194,7 @@ async function boot(){
   $('connection').textContent='Local solver ready';poll();
  }catch(exc){error(exc.message);$('connection').textContent='Could not connect';}
 }
-$('config-form').addEventListener('submit',async event=>{event.preventDefault();error('');const config={...defaults};for(const input of $('config-form').querySelectorAll('input'))config[input.name]=Number(input.value);$('start').disabled=true;try{const run=await api('/api/runs',{config});chooseSession(run.id);await refreshSessions();}catch(exc){error(exc.message);await refreshSessions();}});
+$('config-form').addEventListener('submit',async event=>{event.preventDefault();error('');const config=readRunConfig($('config-form'),defaults);$('start').disabled=true;try{const run=await api('/api/runs',{config});chooseSession(run.id);await refreshSessions();}catch(exc){error(exc.message);await refreshSessions();}});
 $('session-select').addEventListener('change',event=>chooseSession(event.target.value));
 $('refresh').addEventListener('click',()=>refreshSessions().catch(exc=>error(exc.message)));
 for(const id of ['pause','cancel'])$(id).addEventListener('click',async()=>{if(!current)return;const action=id==='cancel'?'cancel':['paused','pausing'].includes(current.status)?'resume':'pause';try{await api('/api/runs/'+selected+'/'+action,{});}catch(exc){error(exc.message);}});

@@ -77,3 +77,20 @@ test('form step bases admit the actual default configuration', () => {
     if (step !== 'any') assert.ok(Math.abs((value-min)/step-Math.round((value-min)/step)) < 1e-9, key);
   }
 });
+
+test('submitting the live form preserves the requested transport scheme', () => {
+  const context = viewer();
+  const form = {
+    querySelectorAll(selector) {
+      assert.equal(selector, 'input');
+      return [{name: 'seed', value: '42'}];
+    },
+    querySelector(selector) {
+      assert.equal(selector, '#cfg-transport_scheme');
+      return {value: 'upwind'};
+    },
+  };
+  const config = context.readRunConfig(form, {seed: 1, transport_scheme: 'exponential'});
+  assert.equal(config.seed, 42);
+  assert.equal(config.transport_scheme, 'upwind');
+});

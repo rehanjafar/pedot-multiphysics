@@ -38,9 +38,10 @@ def until(predicate, timeout=15):
     raise AssertionError("Expected state did not arrive before timeout")
 
 
+@pytest.mark.parametrize("transport_scheme", ["exponential", "upwind"])
 @pytest.mark.parametrize("seed", [1, 17, 432])
-def test_observation_cannot_change_the_seeded_calculation(seed):
-    config = tiny(seed=seed)
+def test_observation_cannot_change_the_seeded_calculation(seed, transport_scheme):
+    config = tiny(seed=seed, transport_scheme=transport_scheme)
     baseline = simulate_dendrites(config)
     seen = []
 
@@ -69,8 +70,9 @@ def test_observation_cannot_change_the_seeded_calculation(seed):
     assert len(seen) == len(baseline["records"]) + 1
 
 
-def test_pause_resume_keeps_model_time_and_rng_identical():
-    c = tiny(steps=12)
+@pytest.mark.parametrize("transport_scheme", ["exponential", "upwind"])
+def test_pause_resume_keeps_model_time_and_rng_identical(transport_scheme):
+    c = tiny(steps=12, transport_scheme=transport_scheme)
     paused = Event()
     control = RunControl(lambda phase: paused.set() if phase == "paused" else None)
     seen = []
@@ -145,6 +147,9 @@ def test_completion_measures_are_distinct():
         {"steps": 20001, "integration_dt": 1, "period_steps": 100},
         {"amplitude_V": float("inf")},
         {"steps": True},
+        {"transport_scheme": "unknown"},
+        {"transport_scheme": False},
+        {"transport_scheme": []},
         {"unknown": 1},
     ],
 )

@@ -2,14 +2,17 @@
 
 Research software for **directly driven gold wires growing PEDOT dendrites**, with a separate legacy two-compartment deposition benchmark. The models are exploratory and uncalibrated. They cannot yet establish physical manufacturing optima, material performance or energy savings.
 
-Read [Scientific basis and readiness](docs/SCIENTIFIC_BASIS.md) for primary papers, verified experimental context, equations, parameter assumptions, units and the measurements needed for validation. The direct-wire model updates the conducting geometry and electric field as deposits grow. The legacy fixed-strip model does not.
+Read [Scientific basis and readiness](docs/SCIENTIFIC_BASIS.md) for primary papers, verified experimental context, equations, parameter assumptions, units and the measurements needed for validation. The direct-wire model updates the conducting geometry and electric field as deposits grow. The legacy fixed-strip model does not. The [transport verification note](docs/DENDRITE_TRANSPORT_VERIFICATION.md) explains the drift–diffusion equilibrium checks, reference cases, and how to reproduce historical upwind runs.
 
 ## Install and test
 
-Python 3.11+; from the repository directory:
+Python 3.11 or newer. Use a virtual environment from the repository directory:
 
 ```sh
+python -m venv .venv
+. .venv/bin/activate  # PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install -e '.[dev]'
+pedot-sim --help
 python -m pytest tests --cov=pedot_sim --cov-report=term-missing
 ```
 
@@ -46,6 +49,8 @@ pedot-sim run-dendrite --config configs/example_dendrites.json --run-id seed42 -
 pedot-sim analyze-dendrites --campaign-id wires_v1 --output-base data
 ```
 
+Open `data/dendrites/wires_v1/seed42/views/index.html` for the run gallery or `data/dendrites/wires_v1/report.html` for the campaign summary. The default seed can reach the time limit without bridging; that is a valid model result, not a failed command. Use a new run or campaign ID when repeating a completed simulation instead of overwriting its output.
+
 Outputs are under `data/dendrites/wires_v1/`: each run has parameters, metadata, morphology snapshots, a morphology figure, timeseries and metrics. Campaign analysis writes `results.csv`, descriptive statistics, censor-aware `bridging_summary.csv` and `report.html`. Change the configuration seed and use a new run ID for independent realizations. Reusing a seed/condition is rejected as replication during analysis.
 
 The lattice model simulates mobile charged aggregates, drift/diffusion, irreversible attachment, equipotential deposits and field feedback. It stops at the first conducting bridge. The left wire is driven and the right is grounded. All geometric quantities are in **lattice cells** and elapsed time in **model steps**. `period_steps` is not a frequency in Hz, and particle count is not molar concentration. Mobility, attachment and activation settings are assumptions. No physical length/time calibration or explicit counter-reaction is included. The example uses effective anionic carriers, not negatively charged EDOT. `integration_dt` controls time refinement; the integrator also resolves waveform transitions and at least 40 intervals per period. See the scientific-basis document before comparing maps with laboratory images.
@@ -67,7 +72,7 @@ pedot-sim make-report --campaign-id strip_v3 --output-base data
 pedot-sim verify --config configs/example_verify.json --campaign-id verification_v4 --mesh-sizes 100 200 400 --output-base data
 ```
 
-Stage A imposes `J=kC` independently of voltage. B adds phenomenological field enhancement; C adds species migration (neutral EDOT defaults to charge zero); D uses a floating signed Butler–Volmer proxy and anodic deposition. These stages describe the **legacy floating-strip setup**, not directly driven wires. They omit explicit cathodic chemistry and growing geometry. The supplied stiff Stage A verification case uses a boundary-fitted graded mesh (`mesh_stretch=10`) and passes the unchanged 5% tolerance at the documented levels. Inspect the saved verification summary; this numerical result does not establish validity for other stages or experiments.
+Stage A imposes `J=kC` independently of voltage. B adds phenomenological field enhancement; C adds species migration (neutral EDOT defaults to charge zero); D uses a floating signed Butler–Volmer proxy and anodic deposition. These stages describe the **legacy floating-strip setup**, not directly driven wires. They omit explicit cathodic chemistry and growing geometry. The CLI prints thickness and its standard deviation in metres, using scientific notation so sub-micrometre differences remain visible. The supplied stiff Stage A verification case uses a boundary-fitted graded mesh (`mesh_stretch=10`) and passes the unchanged 5% tolerance at the documented levels. Inspect the saved verification summary; this numerical result does not establish validity for other stages or experiments.
 
 Transport couples masked theta diffusion and implicit consumption in one solve, followed by upwind migration. Backward Euler (`implicit_theta=1`) is the default; theta=0.5 requests Crank–Nicolson. The coupled splitting is first order. Waveform-dependent runs use at least 40 steps per period and include pulse/rest transitions as endpoints. Midpoint drive sampling and a final partial step prevent phase/end-time mistakes. `adaptive_dt=true` is rejected; `cfl_safety` controls migration substeps.
 
@@ -129,7 +134,7 @@ pedot-sim visualize-run --run-dir data/dendrites/wires_v1/seed42
 
 Open `data/published_evidence/index.html` for seven purposeful figures from **2,138 published records** across six numerical tables: amplitude and frequency morphology, offset asymmetry, growth histories, impedance and first-cycle voltammetry. They are curated from [Janzakova et al. (2021)](https://doi.org/10.1038/s41467-021-27274-9) and the [versioned numerical dataset](https://doi.org/10.6084/m9.figshare.16814710.v1), with source hashes, row/column provenance, conversions and CC BY 4.0 attribution. These observations are reference evidence; they do not calibrate the independent model.
 
-Every new simulation produces `views/index.html` with PNG and editable SVG figures, offline interactive 3D views, numerical arrays and captions explaining the purpose and limits. Direct-wire runs also produce an OBJ network mesh, the last solved potential **with its pre-attachment geometry and midpoint time**, and growth snapshots. Fixed-strip runs save every integration interval's material balance and an actual-time thickness history. Enabling `output.save_animations` generates a GIF from recorded profiles when at least two snapshots exist. `visualize-run` re-renders saved states without rerunning physics.
+Every new simulation produces `views/index.html` with PNG and editable SVG figures, offline interactive 3D views, numerical arrays and captions explaining the purpose and limits. Direct-wire runs also produce an OBJ network mesh, the last solved potential **with its pre-attachment geometry and midpoint time**, and growth snapshots. Fixed-strip runs save every integration interval's material balance and an actual-time thickness history. Enabling `output.save_animations` generates a GIF from recorded profiles when at least two snapshots exist. `visualize-run` re-renders saved states without rerunning physics. Direct-wire galleries also link to a standalone **Growth explorer**: scrub or play recorded lattice states, inspect elapsed model steps and deposits per wire, and distinguish the original wires from growth. The viewer uses recorded frames only, preserves the archive's lower-left coordinate origin, and states when large archives are sampled. It works offline without Plotly, JavaScript packages, or a server.
 
 The 3D network is a one-cell illustrative extrusion, not a measured volume or a 3D transport solver. Thickness-history surfaces use time as an axis. Published growth traces use time, voltage and projected area; they do not interpolate a surface between measured conditions. Preserve captions and assumptions when exporting. Keep each gallery folder and its local `plotly.min.js` together for offline use.
 

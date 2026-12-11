@@ -16,7 +16,7 @@ Use `--port 8766` if the default port is occupied. Port `0` selects an available
 port and prints its address. The service always binds to `127.0.0.1`; there is no
 remote-binding option. Keep the terminal running while using the viewer.
 
-1. Set the wire geometry, electrical waveform, aggregate dynamics and random seed.
+1. Set the wire geometry, electrical waveform, aggregate dynamics and random seed. Under **Aggregate dynamics**, choose exponential transport (the default for new runs) or legacy upwind for comparison. The chosen scheme is recorded in the run configuration. Older observatory recordings without this setting used upwind.
 2. Start the simulation. A unique session preserves the requested configuration.
 3. Inspect the network, potential or field views and the completion measures.
 4. Pause waits for a numerical checkpoint. Resume continues the same random state.
