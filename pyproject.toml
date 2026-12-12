@@ -60,7 +60,7 @@ pedot-sim = "pedot_sim.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pedot_sim = ["web/*.html", "web/*.css", "web/*.js", "templates/*.j2", "datasets/janzakova2021/*.csv", "datasets/janzakova2021/*.json", "datasets/janzakova2021/*.md"]
+pedot_sim = ["web/*.html", "web/*.json", "web/*.css", "web/*.js", "templates/*.j2", "datasets/janzakova2021/*.csv", "datasets/janzakova2021/*.json", "datasets/janzakova2021/*.md"]
 
 [tool.ruff]
 line-length = 100

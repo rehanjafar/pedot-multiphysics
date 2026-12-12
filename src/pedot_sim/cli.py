@@ -318,7 +318,7 @@ def _cmd_doctor(args):
             print(f"{name}: {version(name)}")
         except PackageNotFoundError:
             missing.append(name)
-    for name in ("index.html", "app.js", "app.css"):
+    for name in ("index.html", "app.js", "app.css", "example.json"):
         if not files("pedot_sim").joinpath("web", name).is_file():
             missing.append(name)
     for tool in ("ffmpeg", "blender"):
