@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "stage": "inventory",
+  "analysis_sha256": "c91b700bc07af0c651a45eee14436c2ed48cbdba880f8567ca0b0b78e1ead4ab",
+  "provenance": {
+    "source_sha256": "009fbabbc887d6e8ea9d6941993e9ad95c4132800729392f0db014d25b9cfdbf",
+    "presentation_sha256": "d959b123a54ba6b2657e863bdfa9c3061a06b93d92af627d2eaaa6f6502c3f65",
+    "python": "3.12.16",
+    "packages": {
+      "numpy": "2.3.5",
+      "scipy": "1.17.0",
+      "pandas": "2.2.3",
+      "matplotlib": "3.10.8",
+      "statsmodels": "0.15.0",
+      "jinja2": "3.1.6",
+      "plotly": "6.9.0",
+      "pillow": "13.0.0"
+    }
+  },
+  "machine": "x86_64",
+  "system": "Linux",
+  "os_release": "6.18.64",
+  "cpu_count": 9,
+  "primary": "7 minus 3 model V contact risk by 400 steps in each inventory stratum",
+  "analysis": "three two-sided Fisher exact tests; Bonferroni family adjusted p-values",
+  "secondary": "restricted mean time and morphology are descriptive at stopping",
+  "assumptions": "13x9 model lattice only; no experimental or full-size inference",
+  "potential_tolerance": "1e-8 * max(1, abs(applied voltage))",
+  "campaign": "inventory01",
+  "full_plan_sha256": "284b50ae5e94c5d5d3e276b07434cd597fc1f8743d44d334a947973299477e4d",
+  "planned_runs": 180
+}
