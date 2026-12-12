@@ -1,0 +1,10 @@
+{
+  "n_pairs": 10,
+  "only_5": 0,
+  "only_11": 0,
+  "both": 0,
+  "neither": 10,
+  "risk_difference_5_minus_11": 0.0,
+  "mcnemar_exact_p": 1.0,
+  "restricted_mean_difference_steps_5_minus_11": 0.0
+}

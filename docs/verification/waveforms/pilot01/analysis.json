@@ -1,0 +1,8 @@
+{
+  "input_manifest": "55216260776bf400d4a7557a36af013236643df2e54b4a6dd4dfc16d3d5e8f7a",
+  "analysis_sha256": "8691bfabc56239c826fe32f0685b467f7e2fb7ff595d63fae99c591f2d84ab1f",
+  "outputs": {
+    "survival.csv": "ba1467d3f891bf1d2ece900ac2e6142062e4f48240e291518c60eb6769fc2084",
+    "contrasts.csv": "780ad93ac93cc2a2cf4a640d06140ca758c81e94f2c41e46ae5f722596e5f0d7"
+  }
+}
