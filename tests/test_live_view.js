@@ -11,6 +11,7 @@ function viewer() {
   const elements = new Map();
   const context = vm.createContext({
     document: {
+      createElement() { return {getContext() { return null; }}; },
       getElementById(id) {
         if (!elements.has(id)) elements.set(id, {checked: true, addEventListener() {}});
         return elements.get(id);
@@ -93,4 +94,66 @@ test('submitting the live form preserves the requested transport scheme', () => 
   const config = context.readRunConfig(form, {seed: 1, transport_scheme: 'exponential'});
   assert.equal(config.seed, 42);
   assert.equal(config.transport_scheme, 'upwind');
+});
+
+test('preset reset removes stale values without affecting the reference', () => {
+  const context=viewer();
+  const reference=JSON.parse(fs.readFileSync(path.join(__dirname,'../configs/example_dendrites.json')));
+  const {config}=JSON.parse(fs.readFileSync(path.join(__dirname,'../src/pedot_sim/web/example.json')));
+  const preset=name=>context.presetConfig(name,reference,config);
+  assert.deepEqual({...preset('quick')},config);
+  assert.deepEqual({...preset('legacy')},{...reference,transport_scheme:'upwind'});
+  assert.deepEqual({...preset('zero')},{...reference,amplitude_V:0,offset_V:0});
+  assert.deepEqual({...preset('reference')},reference);
+  assert.throws(()=>preset('custom'),/Unknown preset/);
+});
+
+test('recorded frame and latest summary have distinct times and labels', () => {
+  const context=viewer();
+  const data=JSON.parse(fs.readFileSync(path.join(__dirname,'../src/pedot_sim/web/example.json')));
+  const initial=context.exampleRun(data,0),latest=context.exampleRun(data,null);
+  assert.equal(initial.frame.time,0);
+  assert.equal(initial.latest.time,80);
+  assert.equal(latest.frame.time,80);
+  assert.equal(initial.frame.metrics.deposited_cells,0);
+  assert.equal(initial.latest.deposited_cells,63);
+  assert.match(context.modeLabel('completed',true,true),/BUNDLED RECORDING/);
+  assert.match(context.modeLabel('completed',false,true),/SAVED RECORDING/);
+  assert.match(context.modeLabel('running',false,false),/REPLAY · SOLVER RUNNING/);
+  assert.match(context.modeLabel('paused',false,true),/LOCAL SOLVER · PAUSED/);
+});
+
+test('2D fallback maps discrete wire, deposit and particle coordinates without smoothing',()=>{
+ const context=viewer();
+ const frame={owner:[[1,1,0,2],[0,0,2,2]],initial_owner:[[1,0,0,2],[0,0,0,2]],mobile_positions:[[1,0]]};
+ const [grid,particles]=context.planTraces(frame);
+ assert.equal(grid.type,'heatmap');
+ assert.equal(grid.zsmooth,false);
+ assert.deepEqual(grid.z,[[1,2,0,1],[0,0,3,1]]);
+ assert.equal(particles.x[0],0);assert.equal(particles.y[0],1);
+ context.document.getElementById('show-particles').checked=false;
+ assert.equal(context.planTraces(frame).length,1);
+});
+
+test('delayed stale frame responses cannot replace a newer seek', async()=>{
+ const context=viewer();
+ const pending=[];
+ context.fetch=url=>new Promise(resolve=>pending.push({url,resolve}));
+ context.clearTimeout=()=>{};
+ context.setTimeout=()=>0;
+ vm.runInContext(`
+   selected='run'; setStatus=()=>{}; scene=async()=>{}; graphs=()=>{};
+   refreshSessions=async()=>{};
+   requestFrame(1); requestFrame(3);
+ `,context);
+ assert.equal(pending.length,2);
+ assert.match(pending[0].url,/frame=1$/);assert.match(pending[1].url,/frame=3$/);
+ async function respond(item,index){
+  item.resolve({ok:true,json:async()=>({status:'completed',frame:{frame_index:index},
+   history:[{record_index:0}],next_record:0,frames:[1,2,3,4],record_count:1})});
+  await new Promise(resolve=>setImmediate(resolve));
+ }
+ await respond(pending[1],3);await respond(pending[0],1);
+ assert.equal(vm.runInContext('current.frame.frame_index',context),3);
+ assert.equal(vm.runInContext('records.length',context),1);
 });
