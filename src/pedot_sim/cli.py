@@ -306,6 +306,30 @@ def _cmd_analyze_dendrites(args):
     return 0
 
 
+def _cmd_doctor(args):
+    from importlib.metadata import PackageNotFoundError, version
+    from importlib.resources import files
+    from shutil import which
+
+    print(f"Python {sys.version.split()[0]} · {sys.platform}")
+    missing = []
+    for name in ("numpy", "scipy", "matplotlib", "pandas", "statsmodels", "jinja2", "plotly", "pillow"):
+        try:
+            print(f"{name}: {version(name)}")
+        except PackageNotFoundError:
+            missing.append(name)
+    for name in ("index.html", "app.js", "app.css"):
+        if not files("pedot_sim").joinpath("web", name).is_file():
+            missing.append(name)
+    for tool in ("ffmpeg", "blender"):
+        print(f"{tool} (optional): {which(tool) or 'not found'}")
+    if missing:
+        print("Missing: " + ", ".join(missing) + ". Reinstall the package.", file=sys.stderr)
+        return 1
+    print("Studio dependencies and web assets found.")
+    return 0
+
+
 def _cmd_serve_live(args):
     from .live_server import serve_live
     serve_live(args.output_base, args.port, args.open_browser)
@@ -574,6 +598,11 @@ def _build_parser() -> argparse.ArgumentParser:
     p_live.add_argument("--output-base", type=Path, default=Path("data/live_workspace"))
     p_live.add_argument("--port", type=int, default=8765)
     p_live.add_argument("--open-browser", action="store_true")
+    p_studio = subparsers.add_parser("studio", help="Launch PEDOT Studio on a free local port")
+    p_studio.add_argument("--output-base", type=Path, default=Path("data/live_workspace"))
+    p_studio.add_argument("--port", type=int, default=0, help="Local port (0: choose automatically)")
+    p_studio.add_argument("--no-browser", dest="open_browser", action="store_false")
+    subparsers.add_parser("doctor", help="Check dependencies, viewer assets and optional renderers")
     return parser
 
 
@@ -582,6 +611,8 @@ def _build_parser() -> argparse.ArgumentParser:
 # ---------------------------------------------------------------------------
 
 _COMMAND_DISPATCH = {
+    "studio": _cmd_serve_live,
+    "doctor": _cmd_doctor,
     "serve-live": _cmd_serve_live,
     "analyze-literature": _cmd_analyze_literature,
     "curate-literature": _cmd_curate_literature,
