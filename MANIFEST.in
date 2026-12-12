@@ -1,1 +1,3 @@
 include tests/test_live_view.js
+
+include docs/research/compare_contacts.py docs/research/offset_evidence.py docs/research/ATTRIBUTION.md
