@@ -283,6 +283,9 @@ def test_real_http_bootstrap_assets_and_reference(http_server):
     for path in ["/", "/app.js", "/app.css", "/plotly.min.js"]:
         code, body, _ = request(http_server, path)
         assert code == 200 and len(body) > 100
+    code, body, _ = request(http_server, "/api/example")
+    assert code == 200 and len(json.loads(body)["samples"]) == 11
+    assert not http_server.manager.runs  # Read-only example never creates a session.
     code, body, _ = request(http_server, "/api/reference")
     data = json.loads(body)
     assert code == 200 and len(data["tables"]["frequency_morphology"]) == 12

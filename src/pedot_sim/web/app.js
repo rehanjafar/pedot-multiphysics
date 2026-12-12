@@ -4,7 +4,30 @@ const colors = {driven:'#c97038',ground:'#3265a4',teal:'#087f86',gold:'#c5a14a',
 const terminal = new Set(['completed','cancelled','failed','interrupted']);
 let token='', defaults={}, viewerProvenance={}, selected='', cursor=-1, records=[], frames=[], current=null;
 let follow=true, selectedFrame=null, replayTimer=null, generation=0, cameraRevision=0, referenceLoaded=false;
-let renderedFrame='', pending=false;
+let renderedFrame='', example=null, pollTimer=null, sessionTimer=null, seekVersion=0;
+const EXAMPLE='@bundled';
+function presetConfig(name, reference, quick){
+ const overrides={reference:{},quick,zero:{amplitude_V:0,offset_V:0},legacy:{transport_scheme:'upwind'}};
+ if(!Object.hasOwn(overrides,name))throw new Error('Unknown preset');
+ return {...reference,...overrides[name]};
+}
+function applyPreset(name){
+ const config=presetConfig(name,defaults,example?.config);
+ for(const input of $('config-fields').querySelectorAll('input,select'))input.value=config[input.name];
+ $('preset').value=name;
+}
+function exampleRun(recording,index){
+ const {samples,history,config,frame_stride,termination_reason,provenance}=recording;
+ return {id:EXAMPLE,model:'direct_wire_2d',experimental_validation:'not_established',
+  config,frame_stride,termination_reason,provenance,status:'completed',latest:history.at(-1),
+  frame:samples[index??(samples.length-1)],frames:samples,record_count:history.length};
+}
+function modeLabel(status,isExample,following){
+ if(isExample)return 'BUNDLED RECORDING · NO COMPUTATION';
+ if(terminal.has(status))return 'SAVED RECORDING · '+status.toUpperCase();
+ if(!following)return 'REPLAY · SOLVER '+status.toUpperCase();
+ return 'LOCAL SOLVER · '+status.toUpperCase();
+}
 const formGroups = [
  ['Geometry',[['nx','Domain width','cells',7,201,1],['ny','Domain height','cells',7,201,1],['wire_length','Wire length','cells',1,99,1],['wire_width','Wire width','odd cells',1,99,2]]],
  ['Electrical drive',[['amplitude_V','Peak amplitude','V',0,100,'any'],['offset_V','DC offset','V',-100,100,'any'],['period_steps','Drive period','model steps',.01,10000,'any'],['duty_cycle','Positive duty','fraction',.001,.999,'any']]],
@@ -83,6 +106,24 @@ function meshTraces(frame){
  if($('show-particles').checked&&frame.mobile_positions.length)groups.push({type:'scatter3d',mode:'markers',name:'Mobile aggregates',showlegend:false,x:frame.mobile_positions.map(p=>p[1]),y:frame.mobile_positions.map(p=>p[0]),z:frame.mobile_positions.map(()=>.15),marker:{size:2,color:'#839daa',opacity:.5},hovertemplate:'Mobile aggregate<br>x=%{x}, y=%{y} cells<extra></extra>'});
  return groups.filter(g=>g.x.length);
 }
+function planTraces(frame){
+ // Discrete labels retain four-neighbor geometry without triangulation or smoothing.
+ const palette=['#f2f6f9',colors.gold,colors.driven,colors.ground];
+ const names=['Fluid','Gold wire','Driven deposit','Grounded deposit'];
+ const cells=frame.owner.map((row,y)=>row.map((label,x)=>
+  frame.initial_owner[y][x]?1:label?label+1:0));
+ const traces=[{type:'heatmap',z:cells,zmin:-.5,zmax:3.5,zsmooth:false,showscale:false,
+  colorscale:palette.flatMap((c,i)=>[[i/4,c],[(i+1)/4,c]]),
+  text:cells.map(row=>row.map(label=>names[label])),
+  hovertemplate:'%{text}<br>x=%{x}, y=%{y} cells<extra></extra>'}];
+ if($('show-particles').checked&&frame.mobile_positions.length){
+  traces.push({type:'scatter',mode:'markers',name:'Mobile aggregates',
+   x:frame.mobile_positions.map(p=>p[1]),y:frame.mobile_positions.map(p=>p[0]),
+   marker:{size:4,color:'#536d80',opacity:.65},
+   hovertemplate:'Mobile aggregate<br>x=%{x}, y=%{y} cells<extra></extra>'});
+ }
+ return traces;
+}
 function fieldMagnitude(frame){
  const v=frame.potential_V,owner=frame.potential_owner,ny=v.length,nx=v[0].length;
  return v.map((row,y)=>row.map((_,x)=>{
@@ -94,9 +135,16 @@ function fieldMagnitude(frame){
 async function scene(force=false){
  const frame=current?.frame;if(!frame)return;
  const mode=$('view-mode').value,key=selected+':'+frame.frame_index+':'+mode+':'+$('show-particles').checked+':'+cameraRevision;
- $('show-particles').closest('.scene-footer').style.display=mode==='network'?'':'none';
+ $('show-particles').closest('.scene-footer').style.display=['network','plan'].includes(mode)?'':'none';
  if(!force&&key===renderedFrame)return;renderedFrame=key;
  const nx=frame.owner[0].length,ny=frame.owner.length;
+ if(mode==='plan'){
+  $('field-caption').textContent='Recorded lattice at t = '+number(frame.time)+' model steps. Each square is one cell; only shared edges count as contact.';
+  return Plotly.react('scene',planTraces(frame),{...baseLayout(),hovermode:'closest',showlegend:false,
+   uirevision:selected+':plan:'+cameraRevision,
+   xaxis:{title:{text:'x [cells]'},range:[-.5,nx-.5],constrain:'domain',zeroline:false},
+   yaxis:{title:{text:'y [cells]'},range:[-.5,ny-.5],scaleanchor:'x',scaleratio:1,constrain:'domain',zeroline:false}},plotConfig());
+ }
  let traces,sceneLayout;
  if(mode==='network'){
   traces=meshTraces(frame);sceneLayout={aspectmode:'manual',aspectratio:{x:nx/ny,y:1,z:.13},xaxis:{title:{text:'x [lattice cells]'},range:[-.5,nx-.5]},yaxis:{title:{text:'y [lattice cells]'},range:[-.5,ny-.5]},zaxis:{title:{text:'Illustrative depth'},range:[0,1.5],tickvals:[0,1]}};
@@ -117,10 +165,13 @@ async function scene(force=false){
  await Plotly.react('scene',traces,{...baseLayout(),hovermode:'closest',margin:{l:10,r:15,t:0,b:0},scene:sceneLayout,showlegend:false,uirevision:sceneLayout.uirevision},plotConfig());
 }
 function setStatus(run){
- const row=run.latest;const busy=!terminal.has(run.status);
- $('status').textContent=run.status.toUpperCase();$('status').className='pill '+run.status;
+ const row=run.latest;const busy=!terminal.has(run.status),demo=run.id===EXAMPLE;
+ const mode=modeLabel(run.status,demo,follow);
+ if($('mode-label').textContent!==mode)$('mode-label').textContent=mode;
+ if($('status').textContent!==run.status.toUpperCase())$('status').textContent=run.status.toUpperCase();$('status').className='pill '+run.status;
  $('run-title').textContent=run.status==='completed'?'Run complete · '+(run.termination_reason==='bridged'?'bridge formed':'horizon reached'):run.status==='cancelled'?'Run stopped · partial recording':run.status==='failed'?'Run failed · inspect diagnostics':run.status==='interrupted'?'Interrupted session · retained observations':run.status==='paused'?'Solver paused · state retained':run.status==='finalizing'?'Saving scientific outputs':'Inspect the evolving network';
- $('run-description').textContent='Seed '+run.config.seed+' · '+run.config.nx+' × '+run.config.ny+' cells · period '+number(run.config.period_steps)+' model steps';
+ if(demo)$('run-title').textContent='Quick example · '+(row.bridged?'first contact':'no bridge at horizon');
+ $('run-description').textContent='Seed '+run.config.seed+' · '+run.config.nx+' × '+run.config.ny+' cells · '+number(run.config.amplitude_V)+' V amplitude · '+number(run.config.offset_V)+' V offset · '+number(100*run.config.duty_cycle)+'% duty · period '+number(run.config.period_steps)+' model steps';
  $('pause').disabled=!['running','pausing','paused'].includes(run.status);$('pause').textContent=['pausing','paused'].includes(run.status)?'Resume':'Pause';
  $('cancel').disabled=!['queued','running','pausing','paused'].includes(run.status);
  if(row){
@@ -132,13 +183,22 @@ function setStatus(run){
  }
  $('frame-slider').disabled=!run.frames.length;$('frame-slider').max=Math.max(0,run.frames.length-1);$('play-replay').disabled=run.frames.length<2;$('follow-live').disabled=!run.frames.length;
  if(follow)$('frame-slider').value=Math.max(0,run.frames.length-1);
- $('follow-live').textContent=follow?(busy?'Following live':'Latest state'):'Follow live';
+ $('follow-live').textContent=busy?(follow?'Following live':'Follow live'):'Latest state';
+ $('follow-live').disabled=follow||!run.frames.length;
+ if(run.frame){
+  const f=run.frame,m=f.metrics;
+  $('viewed-state').textContent='Viewed frame: '+number(m.deposited_cells)+' deposited · '+number(m.minimum_gap_cells)+' cells remaining · '+number(f.applied_voltage_V)+' V at field t = '+number(f.potential_time)+'. Summary above: latest solver state.';
+ }
  if(run.frame)$('frame-label').textContent=(follow?'Latest recorded':'Inspecting recorded')+' t = '+number(run.frame.time)+' · frame '+(run.frame.frame_index+1)+' / '+run.frames.length;
  $('frame-note').textContent='Render stride: '+run.frame_stride+' intervals · '+run.record_count+' scalar records'+(records.length<run.record_count?' · loading history '+records.length+'/'+run.record_count:'');
  $('provenance').textContent=JSON.stringify({model:run.model,experimental_validation:run.experimental_validation,config:run.config,recording_provenance:run.provenance,current_viewer_provenance:viewerProvenance,termination_reason:run.termination_reason},null,2);
  if(run.error)error(run.error);
  const facts=[['Session',run.id],['Integration intervals',row?number(row.interval_index)+' / '+number(row.total_intervals):'—'],['Elapsed wall time',number(run.wall_elapsed_s,1)+' s'],['Paused wall time',number(run.paused_wall_s,1)+' s'],['Numerical state',run.status],['Transport scheme',run.config.transport_scheme||'upwind (legacy recording)'],['Experimental validation','Not established']];
  $('run-facts').replaceChildren();for(const [name,value]of facts){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=name;dd.textContent=value;$('run-facts').append(dt,dd);}
+ if(demo){
+  const link=document.createElement('a');link.href='/api/example';link.download='pedot-example.json';
+  link.textContent='Example data · JSON';$('downloads').replaceChildren(link);return;
+ }
  const assets=[['Session & parameters','recording/session.json']];
  if(run.record_count)assets.push(['Every-step history','recording/history.jsonl']);
  if(run.frames.length)assets.push(['Recorded frame index','recording/frames.jsonl']);
@@ -148,11 +208,17 @@ function setStatus(run){
 }
 async function refreshSessions(){
  const result=await api('/api/runs');const select=$('session-select');select.replaceChildren(new Option('Choose a session',''));
+ if(example)select.add(new Option('Quick example · recorded',EXAMPLE));
  for(const run of result.runs)select.add(new Option(run.id+' · '+run.status,run.id));select.value=selected;
  $('start').disabled=result.runs.some(r=>!terminal.has(r.status));
+ clearTimeout(sessionTimer);
+ if(result.runs.some(r=>r.id!==selected&&!terminal.has(r.status))){
+  sessionTimer=setTimeout(()=>refreshSessions().catch(exc=>error(exc.message)),2000);
+ }
 }
 function chooseSession(id){
- generation++;selected=id;cursor=-1;records=[];frames=[];current=null;follow=true;selectedFrame=null;renderedFrame='';stopReplay();$('session-select').value=id;error('');
+ generation++;seekVersion++;clearTimeout(pollTimer);selected=id;cursor=-1;records=[];frames=[];current=null;follow=true;selectedFrame=null;renderedFrame='';stopReplay();$('session-select').value=id;error('');
+ $('viewed-state').textContent='';$('mode-label').textContent=id?'LOADING RECORDING':'LOCAL WORKSPACE';
  for(const key of ['horizon','attachment','gap','bridge'])$(key).textContent='—';
  $('progress').value=0;$('intervals').textContent='No recorded state';$('inventory').textContent='Deposited / initial mobile inventory';$('outcome').textContent='Separate from elapsed horizon';
  $('status').textContent=id?'LOADING':'READY';$('status').className='pill';$('run-title').textContent=id?'Loading recorded session':'A process you can inspect';$('run-description').textContent='Start a run or select a recorded session.';
@@ -160,25 +226,55 @@ function chooseSession(id){
  $('frame-slider').value=0;$('frame-label').textContent='No recorded state';$('frame-note').textContent='All scalar integration records are retained.';$('field-caption').textContent='Recorded numerical states appear here. No interpolated growth is generated.';
  $('downloads').replaceChildren();$('run-facts').replaceChildren();$('provenance').textContent='';
  for(const key of ['scene','growth-chart','completion-chart','drive-chart','balance-chart','residual-chart','asymmetry-chart'])emptyPlot(key,'Awaiting recorded values');
+ if(id)poll();
+ if(id===EXAMPLE||!id)refreshSessions().catch(exc=>error(exc.message));
+}
+function requestFrame(index){
+ ++seekVersion;clearTimeout(pollTimer);follow=index===null;selectedFrame=index;
+ if(!follow)$('frame-slider').value=index;
+ poll();
 }
 async function poll(){
- if(selected&&!pending){
-  const epoch=generation,id=selected;pending=true;
-  try{
+ const epoch=generation,version=seekVersion,id=selected;
+ const active=()=>epoch===generation&&version===seekVersion;
+ if(!id)return;
+ try{
+  let run;
+  if(id===EXAMPLE){
+   run=exampleRun(example,selectedFrame);records=example.history;
+  }else{
    const query='?after='+cursor+(!follow&&selectedFrame!==null?'&frame='+selectedFrame:'');
-   const run=await api('/api/runs/'+encodeURIComponent(id)+query);
-   if(epoch===generation){
-    if($('connection').textContent==='Connection interrupted')error('');
-    const was=current?.status;records.push(...run.history);cursor=run.next_record;frames=run.frames;current=run;
-    setStatus(run);await scene();graphs();$('connection').textContent='Local solver connected';
-    if(was!==run.status)await refreshSessions();
+   run=await api('/api/runs/'+encodeURIComponent(id)+query);
+   if(!active())return;
+   records.push(...run.history);cursor=run.next_record;
+  }
+  if($('connection').textContent==='Connection interrupted')error('');
+  const was=current?.status;frames=run.frames;current=run;
+  setStatus(run);await scene();
+  if(!active())return;
+  graphs();$('connection').textContent='Local solver connected';
+  if(id!==EXAMPLE&&was!==run.status)await refreshSessions();
+  if(!active())return;
+  if(replayTimer!==null){
+   // Only advance after rendering, so a slow response cannot skip a recorded state.
+   if(selectedFrame<frames.length-1){
+    replayTimer=setTimeout(()=>requestFrame(selectedFrame+1),600/Number($('play-speed').value));
+    return;
    }
-  }catch(exc){if(epoch===generation){error(exc.message);$('connection').textContent='Connection interrupted';}}
-  finally{pending=false;}
+   stopReplay();
+  }
+  if(id!==EXAMPLE&&(!terminal.has(run.status)||records.length<run.record_count)){
+   pollTimer=setTimeout(poll,400);
+  }
+ }catch(exc){
+  if(!active())return;
+  stopReplay();error(exc.message);$('connection').textContent='Connection interrupted';
+  if(id!==EXAMPLE)pollTimer=setTimeout(poll,1500);
  }
- setTimeout(poll,400);
 }
-function stopReplay(){if(replayTimer)clearInterval(replayTimer);replayTimer=null;$('play-replay').textContent='Play recording';}
+function stopReplay(){
+ clearTimeout(replayTimer);replayTimer=null;$('play-replay').textContent='Play recording';
+}
 async function reference(){
  if(referenceLoaded)return;
  const data=await api('/api/reference');const rows=data.tables.frequency_morphology;
@@ -188,19 +284,34 @@ async function reference(){
 }
 async function boot(){
  try{
+  const probe=document.createElement('canvas');
+  if(!probe.getContext('webgl2'))$('view-mode').value='plan';
   const data=await api('/api/bootstrap');token=data.token;defaults=data.defaults;viewerProvenance=data.viewer_provenance;configForm();
   for(const id of ['scene','growth-chart','completion-chart','drive-chart','balance-chart','residual-chart','asymmetry-chart'])await emptyPlot(id,id==='scene'?'Start a simulation to see the live numerical state':'Awaiting recorded values');
-  await refreshSessions();if(data.runs.length)chooseSession(data.runs[0].id);
-  $('connection').textContent='Local solver ready';poll();
+  try{example=await api('/api/example');}
+  catch(exc){$('preset').querySelector('[value=quick]').disabled=true;error('Example unavailable: '+exc.message);}
+  $('preset').disabled=false;
+  await refreshSessions();$('connection').textContent='Local solver ready';
+  if(data.runs.length)chooseSession(data.runs[0].id);
+  else if(example){applyPreset('quick');chooseSession(EXAMPLE);}
  }catch(exc){error(exc.message);$('connection').textContent='Could not connect';}
 }
+$('preset').addEventListener('change',event=>applyPreset(event.target.value));
+$('config-fields').addEventListener('input',()=>{$('preset').value='custom';});
+$('config-fields').addEventListener('invalid',event=>{
+ $('inspector').open=true;event.target.closest('details').open=true;
+},true);
 $('config-form').addEventListener('submit',async event=>{event.preventDefault();error('');const config=readRunConfig($('config-form'),defaults);$('start').disabled=true;try{const run=await api('/api/runs',{config});chooseSession(run.id);await refreshSessions();}catch(exc){error(exc.message);await refreshSessions();}});
 $('session-select').addEventListener('change',event=>chooseSession(event.target.value));
 $('refresh').addEventListener('click',()=>refreshSessions().catch(exc=>error(exc.message)));
 for(const id of ['pause','cancel'])$(id).addEventListener('click',async()=>{if(!current)return;const action=id==='cancel'?'cancel':['paused','pausing'].includes(current.status)?'resume':'pause';try{await api('/api/runs/'+selected+'/'+action,{});}catch(exc){error(exc.message);}});
 $('view-mode').addEventListener('change',()=>scene(true));$('show-particles').addEventListener('change',()=>scene(true));$('reset-camera').addEventListener('click',()=>{cameraRevision++;scene(true);});
-$('frame-slider').addEventListener('input',event=>{stopReplay();follow=false;selectedFrame=Number(event.target.value);});
-$('follow-live').addEventListener('click',()=>{stopReplay();follow=true;selectedFrame=null;});
- $('play-replay').addEventListener('click',()=>{if(replayTimer){stopReplay();return;}follow=false;selectedFrame=0;$('frame-slider').value=0;$('play-replay').textContent='Pause playback';replayTimer=setInterval(()=>{if(selectedFrame>=frames.length-1){stopReplay();return;}selectedFrame++;$('frame-slider').value=selectedFrame;},600);});
-for(const tab of document.querySelectorAll('[data-tab]'))tab.addEventListener('click',()=>{for(const button of document.querySelectorAll('[data-tab]'))button.classList.toggle('active',button===tab);for(const panel of document.querySelectorAll('.tab-panel'))panel.hidden=panel.id!=='panel-'+tab.dataset.tab;graphs();if(tab.dataset.tab==='evidence')reference().catch(exc=>error(exc.message));setTimeout(()=>{for(const plot of document.querySelectorAll('.tab-panel:not([hidden]) .plot'))if(plot.data)Plotly.Plots.resize(plot);},0);});
+$('frame-slider').addEventListener('input',event=>{stopReplay();requestFrame(Number(event.target.value));});
+$('follow-live').addEventListener('click',()=>{stopReplay();requestFrame(null);});
+$('play-replay').addEventListener('click',()=>{
+ if(replayTimer!==null){stopReplay();requestFrame(selectedFrame);return;}
+ $('play-replay').textContent='Pause playback';replayTimer=0;
+ requestFrame(follow||selectedFrame>=frames.length-1?0:selectedFrame);
+});
+for(const tab of document.querySelectorAll('[data-tab]'))tab.addEventListener('click',()=>{for(const button of document.querySelectorAll('[data-tab]')){button.classList.toggle('active',button===tab);button.setAttribute('aria-pressed',String(button===tab));}for(const panel of document.querySelectorAll('.tab-panel'))panel.hidden=panel.id!=='panel-'+tab.dataset.tab;graphs();if(tab.dataset.tab==='evidence')reference().catch(exc=>error(exc.message));setTimeout(()=>{for(const plot of document.querySelectorAll('.tab-panel:not([hidden]) .plot'))if(plot.data)Plotly.Plots.resize(plot);},0);});
 boot();

@@ -1,20 +1,68 @@
-# Live research workflow — 0.5
+# PEDOT Studio · local simulation and replay
 
-The observatory connects the directly driven wire solver to a local browser.
-Its frames are numerical observations produced during integration. A rotating
-camera or replay is a presentation operation; it does not advance the simulation.
+## First launch
+
+From the repository root, use Python 3.11+ with the standard `venv` and `pip` modules:
+
+```sh
+./start                     # macOS, Linux, WSL
+# Windows PowerShell: .\start.bat
+```
+
+The first launch creates a separate `.venv-studio`, installs the core package
+in editable mode and opens the loopback address printed in the terminal.
+A fresh install needs a package index or configured local wheel cache. Subsequent
+launches reuse this environment offline unless the project metadata or checkout
+location changes. No optional video encoder or external renderer is required.
+Keep this terminal open. Exit with Ctrl+C.
+
+```sh
+./start doctor              # installed versions, web assets, optional FFmpeg/Blender
+./start --no-browser        # print the URL instead of opening a browser
+./start --output-base data/another_workspace
+```
+
+With an existing package installation, use `pedot-sim studio` or
+`pedot-sim doctor` directly. Studio automatically chooses an available port.
+Use `--port 8766` to request a specific port. The older
+`pedot-sim serve-live --output-base data/live_workspace --open-browser`
+still requests port 8765 by default. Both launchers bind only to `127.0.0.1`.
+If the browser is on another computer, its loopback address will not reach
+this process. Run Studio on the same machine as your browser.
+
+If startup fails, check the Python version and availability of venv and pip,
+then run `./start doctor`. If the managed environment is damaged, close Studio,
+move only `.venv-studio` aside and launch again. Do not move or remove
+`data/live_workspace`: that is where the default recordings live.
 
 ## Start and inspect
 
-Install the package as described in the README, then run:
+On an empty workspace the **bundled recording** appears without running a
+simulation or writing a session. Select **Play recording**, scrub with the
+arrow keys on the timeline, or switch to **Network · exact 2D cells** for
+the underlying grid. This view is selected when WebGL 2 is unavailable.
+The 3D network is an illustrative extrusion of that same grid. The playback
+speed selector changes the delay between displayed frames (600 ms at 1×,
+plus rendering and retrieval), not the solver or the spacing of model times.
+The viewed-frame readout reports the deposited count, gap and voltage with
+the field's own timestamp. The summary above always reports the latest state.
 
-```sh
-pedot-sim serve-live --output-base data/live_workspace --open-browser
-```
+**New run preset** resets all input fields for the next calculation. **Quick
+example** uses 21 × 15 cells, wire length 4, 90 aggregates, 80 steps, seed 42
+and snapshot stride 8. **Reference** restores the original 61 × 41, 400-step
+configuration. **Control** zeroes both amplitude and offset. **Legacy upwind**
+changes only the transport scheme relative to Reference. The bundled file
+contains 81 scalar records and 11 sampled spatial states. Its 63 deposits,
+27 mobile aggregates and two-cell final gap give **no bridge at the horizon**.
+This one seed is an interface demonstration, not a probability estimate.
+Download **Example data · JSON** or regenerate it from an installed checkout
+with `python tools/record_studio_example.py`. Re-recording the file replaces
+the bundled data, not your sessions. The regeneration test compares recorded
+occupancy, particles, scalar metrics and fields against a fresh solve.
+A new live run of this short preset records all 81 spatial states.
 
-Use `--port 8766` if the default port is occupied. Port `0` selects an available
-port and prints its address. The service always binds to `127.0.0.1`; there is no
-remote-binding option. Keep the terminal running while using the viewer.
+Open **Experiment parameters** to edit the next run. Existing sessions remain
+selectable under **Recorded sessions**. Changing presets does not rewrite them.
 
 1. Set the wire geometry, electrical waveform, aggregate dynamics and random seed. Under **Aggregate dynamics**, choose exponential transport (the default for new runs) or legacy upwind for comparison. The chosen scheme is recorded in the run configuration. Older observatory recordings without this setting used upwind.
 2. Start the simulation. A unique session preserves the requested configuration.
@@ -145,7 +193,7 @@ security boundary against other software already running as the same OS user.
 
 ## Verification evidence
 
-The 0.5 local suite passes **308 Python tests**, including 44 live-workflow checks.
+The historical 0.5 local suite passed **308 Python tests**, including 44 live-workflow checks.
 Observer callbacks deliberately mutate their copied arrays in a parity test;
 seeded solver outputs still match the unobserved calculation exactly. Separate
 tests cover pause/resume, cancellation, corrupt frame/history detection, crash

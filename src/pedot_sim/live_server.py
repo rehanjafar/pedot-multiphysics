@@ -110,6 +110,8 @@ class LiveHandler(BaseHTTPRequestHandler):
                     files("pedot_sim").joinpath("web", name).read_bytes(),
                     kind + "; charset=utf-8",
                 )
+            if path == "/api/example":
+                return self._reply(200, files("pedot_sim").joinpath("web", "example.json").read_bytes())
             if path == "/plotly.min.js":
                 return self._reply(200, self.server.plotly, "text/javascript; charset=utf-8")
             if path == "/api/bootstrap":
@@ -255,9 +257,13 @@ def serve_live(output_base, port=8765, open_browser=False):
     url = f"http://127.0.0.1:{server.server_port}/"
     print("PEDOT live research viewer: " + url, flush=True)
     print("Local only. Stop with Ctrl+C; numerical history is retained.", flush=True)
-    if open_browser:
-        webbrowser.open(url)
     try:
+        if open_browser:
+            try:
+                if not webbrowser.open(url):
+                    print("Open the local address above in your browser.", flush=True)
+            except (webbrowser.Error, OSError):
+                print("Browser unavailable. Open the local address above manually.", flush=True)
         server.serve_forever(poll_interval=0.2)
     except KeyboardInterrupt:
         pass

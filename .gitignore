@@ -13,3 +13,6 @@ data/reports/
 data/dendrites/
 data/comparisons/
 coverage.xml
+
+.venv-studio/
+data/live_workspace/
