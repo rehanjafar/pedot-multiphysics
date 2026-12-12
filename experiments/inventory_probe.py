@@ -18,17 +18,20 @@ from pedot_sim.utils_io import load_json, runtime_provenance, safe_output_path, 
 from pedot_sim.waveform_study import _digest, _simulate, summarize
 
 
-def design():
+def design(refine=False):
     runs = {}
-    for i, (inventory, amplitude) in enumerate(product((19, 47, 74), (3.0, 7.0))):
-        condition = f"n{inventory}_a{int(amplitude)}"
+    strata = (1.0, 0.5, 0.25) if refine else (19, 47, 74)
+    for i, (level, amplitude) in enumerate(product(strata, (3.0, 7.0))):
+        inventory = 47 if refine else level
+        condition = (f"dt{level:g}" if refine else f"n{inventory}") + f"_a{int(amplitude)}"
         for rep in range(30):
             cfg = DendriteConfig(
                 nx=13,
                 ny=9,
                 wire_length=4,
                 n_particles=inventory,
-                seed=700000 + i * 1000 + rep,
+                seed=(800000 if refine else 700000) + i * 1000 + rep,
+                integration_dt=level if refine else 1.0,
                 amplitude_V=amplitude,
                 snapshot_stride=1,
             )
@@ -36,7 +39,7 @@ def design():
             runs[f"{condition}_{rep:02}"] = {"config": asdict(cfg), "condition": condition}
     return {
         "schema": 1,
-        "stage": "inventory",
+        "stage": "inventory_refinement" if refine else "inventory",
         "runs": runs,
         "analysis_sha256": _digest(Path(__file__)),
         "provenance": runtime_provenance(),
@@ -44,7 +47,11 @@ def design():
         "system": platform.system(),
         "os_release": platform.release(),
         "cpu_count": os.cpu_count(),
-        "primary": "7 minus 3 model V contact risk by 400 steps in each inventory stratum",
+        "primary": (
+            "7 minus 3 model V risk by 400 steps at each integration cap"
+            if refine
+            else "7 minus 3 model V contact risk by 400 steps in each inventory stratum"
+        ),
         "analysis": "three two-sided Fisher exact tests; Bonferroni family adjusted p-values",
         "secondary": "restricted mean time and morphology are descriptive at stopping",
         "assumptions": "13x9 model lattice only; no experimental or full-size inference",
@@ -52,9 +59,10 @@ def design():
     }
 
 
-def compare(frame):
+def compare(frame, refine=False):
     rows = []
-    for n, group in frame.groupby("n_particles"):
+    stratum = "integration_dt" if refine else "n_particles"
+    for n, group in frame.groupby(stratum):
         groups = group.groupby("amplitude_V").bridged.agg(["sum", "size"])
         if set(groups.index) != {3.0, 7.0} or not groups["size"].eq(30).all():
             raise ValueError("Incomplete stratum")
@@ -62,7 +70,7 @@ def compare(frame):
         p = fisher_exact([[x, 30 - x] for x in counts], alternative="two-sided").pvalue
         rows.append(
             {
-                "n_particles": int(n),
+                stratum: float(n) if refine else int(n),
                 "risk_difference_7_minus_3": float((counts.loc[7.0] - counts.loc[3.0]) / 30),
                 "fisher_p": float(p),
                 "adjusted_p": min(1.0, 3 * float(p)),
@@ -73,11 +81,11 @@ def compare(frame):
     return {"comparisons": rows}
 
 
-def run(output, campaign, plan_only=False):
+def run(output, campaign, plan_only=False, refine=False):
     root = safe_output_path(output, "dendrites", campaign)
     root.mkdir(exist_ok=True, parents=True)
     target = root / "study.json"
-    plan = design()
+    plan = design(refine)
     plan["campaign"] = campaign
     lock = root / "study.lock"
     with lock.open("x"):
@@ -128,7 +136,7 @@ def run(output, campaign, plan_only=False):
         summary = summarize(frame)
         frame.to_csv(root / "runs.csv", index=False)
         summary.to_csv(root / "summary.csv", index=False)
-        save_json(compare(frame), root / "comparisons.json")
+        save_json(compare(frame, refine), root / "comparisons.json")
         save_json(
             {
                 "plan_sha256": fingerprint,
@@ -149,4 +157,7 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, default=Path("data"))
     parser.add_argument("--campaign", required=True)
     parser.add_argument("--plan-only", action="store_true")
+    parser.add_argument(
+        "--refine", action="store_true", help="Independent dt study at 47 aggregates"
+    )
     print(run(**vars(parser.parse_args())))
