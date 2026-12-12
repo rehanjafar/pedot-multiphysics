@@ -42,3 +42,41 @@ In the dense reference run (seed 42, 5 V amplitude, exponential transport,
 aggregates. The gap falls from 41 to 27 cells. No bridge forms by the horizon.
 This single trajectory is illustrative; no uncertainty or probability can be
 inferred from the film alone.
+
+## Genuine 3D recordings
+
+The separate volume renderer consumes a `direct-wire-volume-v1` recording
+(`states.npz` plus `manifest.json`). The recording producer is the companion
+volumetric reference solver. These commands require that solver to be present
+for the **recording** step; existing compatible archives render independently.
+
+```sh
+python -m pedot_sim.volume volume-reference
+python -m pedot_sim.volume_film volume-reference orbit
+python -c "import json; open('contact-input.json','x').write(json.dumps(dict(wire_length=6,n_particles=360,seed=54,steps=100)))"
+python -m pedot_sim.volume volume-contact --config contact-input.json
+python -m pedot_sim.volume_film volume-contact contact-film --contact --seconds 8 --width 1920
+```
+
+The 3D reader checks archive digest, monotone time, occupancy, inventory,
+irreversibility, six-neighbour gaps and stopping conditions. Only the outside
+faces of occupied voxels enter the orbit. The orthographic camera moves between
+recorded states. Lighting and edge highlights are illustrative. Projected
+overlap does not imply contact. The reported gap uses the 3D owner field.
+
+`--contact` rejects non-bridging simulations. For a bridge, it chooses the
+first contact pair in x, then y, then z face order, breaking ties in array
+order. The slice is fixed retrospectively at that plane for the entire film.
+The marked pair appears only at first contact. Extra hold frames occupy the
+last quarter of the movie (up to two seconds); they show the terminal state,
+not continuing evolution. The volume's gap can be smaller than the distance
+seen in the slice. A deposit can connect through voxels outside that plane.
+
+The seed-42 17 × 11 × 7 reference, 180 aggregates, starts with a nine-cell
+gap and ends after 60 steps with 135 deposits and a two-cell gap. The second
+clip is an **outcome-selected exploratory illustration**, not a forecast:
+a five-cell initial gap, 360 aggregates, seed 54, step 26, 185 deposits,
+face neighbours (x,y,z) = (9,4,2) and (10,4,2). Both use 5 V amplitude,
+zero offset, 40-step period and 50% duty. The different gap, inventory,
+seed and horizon preclude attributing their different outcomes to voltage.
+Neither clip measures physical conductance or post-contact current.
