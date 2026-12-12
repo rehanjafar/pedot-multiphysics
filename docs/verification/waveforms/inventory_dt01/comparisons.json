@@ -1,0 +1,22 @@
+{
+  "comparisons": [
+    {
+      "integration_dt": 0.25,
+      "risk_difference_7_minus_3": -0.4,
+      "fisher_p": 0.0009098128565499236,
+      "adjusted_p": 0.0027294385696497708
+    },
+    {
+      "integration_dt": 0.5,
+      "risk_difference_7_minus_3": -0.43333333333333335,
+      "fisher_p": 0.00016986089389113158,
+      "adjusted_p": 0.0005095826816733948
+    },
+    {
+      "integration_dt": 1.0,
+      "risk_difference_7_minus_3": -0.3,
+      "fisher_p": 0.0019356033191389092,
+      "adjusted_p": 0.005806809957416728
+    }
+  ]
+}

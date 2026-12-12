@@ -1,0 +1,22 @@
+{
+  "comparisons": [
+    {
+      "n_particles": 19,
+      "risk_difference_7_minus_3": -0.03333333333333333,
+      "fisher_p": 1.0,
+      "adjusted_p": 1.0
+    },
+    {
+      "n_particles": 47,
+      "risk_difference_7_minus_3": -0.36666666666666664,
+      "fisher_p": 0.0003188052525640556,
+      "adjusted_p": 0.0009564157576921668
+    },
+    {
+      "n_particles": 74,
+      "risk_difference_7_minus_3": -0.06666666666666667,
+      "fisher_p": 0.4915254237288136,
+      "adjusted_p": 1.0
+    }
+  ]
+}
