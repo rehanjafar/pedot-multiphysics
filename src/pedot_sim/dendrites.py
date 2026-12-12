@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -102,18 +103,29 @@ def solve_network_potential(owner, applied_voltage):
         raise ValueError("Applied voltage must be finite")
     if ((owner[:, 1:]*owner[:, :-1]==2).any() or (owner[1:, :]*owner[:-1, :]==2).any()):
         raise ValueError("Cannot solve an ideal short between driven and grounded networks")
-    mask = np.ones(owner.shape, bool)
-    L = _diffusion_operator(SimpleNamespace(dx=1., dy=1.), mask)
-    solid = owner.ravel() > 0
+    boundary = np.where(owner == 1, applied_voltage, 0.).astype(float)
+    return _solve_insulated_box(owner > 0, boundary)
+
+
+@lru_cache(maxsize=2)
+def _box_operator(shape):
+    """Only the enclosing lattice is static. Never cache the conductor mask."""
+    return _diffusion_operator(SimpleNamespace(dx=1., dy=1.), np.ones(shape, bool))
+
+
+def _solve_insulated_box(fixed, boundary):
+    """Solve with given fixed voltages and no exterior faces, on a unit lattice."""
+    L = _box_operator(fixed.shape)
+    solid = fixed.ravel()
     free = ~solid
-    potential = np.where(owner.ravel() == 1, applied_voltage, 0.).astype(float)
+    potential = boundary.flatten()
     potential[free] = spsolve(L[free][:, free], -L[free][:, solid]@potential[solid])
     if not np.isfinite(potential).all():
         raise ValueError("Nonfinite dendrite potential")
     residual = float(np.max(np.abs((L@potential)[free]))) if free.any() else 0.
-    if residual > 1e-8*max(1., abs(applied_voltage)):
+    if residual > 1e-8*max(1., np.abs(potential[solid]).max()):
         raise ValueError("Dendrite Laplace residual exceeds tolerance")
-    return potential.reshape(owner.shape), residual
+    return potential.reshape(fixed.shape), residual
 
 
 def morphology_metrics(owner, initial, mobile_count, config, elapsed):
@@ -145,15 +157,25 @@ def morphology_metrics(owner, initial, mobile_count, config, elapsed):
 def dendrite_time_grid(config):
     """Resolve every polarity transition and >=40 intervals per drive period."""
     dt = min(config.integration_dt, config.period_steps/40)
-    count = int(np.ceil(config.steps/dt))
-    if count > 2_000_000:
+    tolerance = 32*np.finfo(float).eps*max(1, config.steps)
+    if dt < config.steps / 2_000_000:
         raise ValueError("Dendrite waveform requires more than two million integration intervals")
+    # Merging nearly coincident endpoints must not erase the origin or a full
+    # pulse. A collapsed interval changes even the sequence of random draws.
+    if (config.period_steps * config.duty_cycle <= tolerance
+            or (config.period_steps <= config.steps
+                and config.period_steps * (1 - config.duty_cycle) <= tolerance)):
+        raise ValueError("Drive phase too short to resolve at this horizon")
+    count = int(np.ceil(config.steps/dt))
     ends = np.minimum(np.arange(count+1)*dt, config.steps)
     cycles = np.arange(int(np.ceil(config.steps/config.period_steps))+1)
     jumps = np.concatenate([cycles*config.period_steps,
                             (cycles+config.duty_cycle)*config.period_steps])
     ends = np.sort(np.r_[ends, jumps[(jumps>0)&(jumps<config.steps)]])
-    return ends[np.r_[np.diff(ends)>32*np.finfo(float).eps*max(1,config.steps), True]]
+    ends = ends[np.r_[np.diff(ends) > tolerance, True]]
+    if len(ends) - 1 > 2_000_000:
+        raise ValueError("Dendrite waveform requires more than two million integration intervals")
+    return ends
 
 
 
