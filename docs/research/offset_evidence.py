@@ -8,7 +8,9 @@ import hashlib
 import io
 import json
 import math
+import platform
 import shutil
+from importlib.metadata import version
 from pathlib import Path
 
 from pedot_sim.literature import SOURCE_DOI, SOURCE_SHA256, curate_source, load_reference_tables
@@ -136,6 +138,11 @@ def draw(traces, endpoints, out):
             )
             fig.savefig(out / f"offset_asymmetry.{ext}", dpi=450, metadata=meta)
         plt.close(fig)
+        svg = out / "offset_asymmetry.svg"
+        normalized = "\n".join(
+            line.rstrip() for line in svg.read_text(encoding="utf-8").splitlines()
+        )
+        svg.write_text(normalized + "\n", encoding="utf-8", newline="\n")
 
 
 def main():
@@ -169,6 +176,8 @@ def main():
             abs(p["imbalance"] - p["trace_imbalance"]) for p in endpoints
         ),
         "claim": "Descriptive offset contrast, not independent replication or calibration.",
+        "python": platform.python_version(),
+        "dependencies": {name: version(name) for name in ("matplotlib", "pandas", "numpy")},
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "sha256": {
             p.relative_to(out).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()

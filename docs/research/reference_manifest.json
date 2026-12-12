@@ -1,0 +1,45 @@
+{
+  "source": "10.6084/m9.figshare.16814710.v1",
+  "source_sha256": "3a6dac6f58120cf5c05469952846da6718f72ddaac8cbc049d5cbec1070129fc",
+  "rederived_rows": {
+    "amplitude_morphology": 7,
+    "frequency_morphology": 12,
+    "offset_morphology": 10,
+    "growth_traces": 672,
+    "impedance": 183,
+    "cyclic_voltammetry": 1254
+  },
+  "trace_rows": 621,
+  "negative_area_rows": 7,
+  "empty_rows": 10,
+  "endpoint_sign_matches": 10,
+  "endpoint_rows": 10,
+  "scale_range_3d_over_3c": [
+    3.841599767818172,
+    3.8416001881533313
+  ],
+  "max_abs_imbalance_difference": 4.6312689239158544e-08,
+  "claim": "Descriptive offset contrast, not independent replication or calibration.",
+  "python": "3.12.16",
+  "dependencies": {
+    "matplotlib": "3.10.8",
+    "pandas": "2.2.3",
+    "numpy": "2.3.5"
+  },
+  "script_sha256": "87361fa3f241b68a0965071e84e8f06e020ddb2d586086fb3348b5834ec6cd23",
+  "sha256": {
+    "ATTRIBUTION.md": "6ef4ecc0d6e68966820bda08ad1a6766086c7b1b57483431d9d3d9294c3a8cb7",
+    "offset_asymmetry.pdf": "4f31f8d9be1ef0617c22afc3b75988feed3967734240b0fd0d2bdb88ba65b46c",
+    "offset_asymmetry.png": "68e32375b7449ae20185b48d8dfb98895dfea4a01bdd530e3f1f55ae5b44f878",
+    "offset_asymmetry.svg": "b7528145488b336c9884a998bac7ca90d93d7998fc38cf7c10cadd87b183a683",
+    "offset_endpoints.csv": "c204aac56afd1b0cbc0c8b2200e4306773b106cc9b1a552e82a974121a7f5e40",
+    "offset_traces.csv": "6245281e556c71b2a2c577f56fa45ef7bdc8d3730cc98f3710de0f8637b70dd8",
+    "rederived/amplitude_morphology.csv": "089aafa652fb7d716c531f4c5ed46e9979694ea0d96c84dcf8fa24f3f23c626f",
+    "rederived/cyclic_voltammetry.csv": "1e4e7ecc5f66ba9bb2f6a4f92e5fb1e25acebd3b98390e7667aa0d70d51322c8",
+    "rederived/frequency_morphology.csv": "62b5ee1ad5d9d378907cc9aaed9e80896b1320d4666fae8bcbf8fd32ae7cf8da",
+    "rederived/growth_traces.csv": "4aecd91f099af77e2d1b411bcb3e77ff4cb2d7bacfe91392d949c1f91601bd08",
+    "rederived/impedance.csv": "ed8a3c1aa4ceee17245f057cf10580472a18a44b6f03b914c96684b3b706ff23",
+    "rederived/offset_morphology.csv": "956dbcbfdb6350073e16af987642434d7def0120747f0796ac6ecc3e747ac8e7",
+    "rederived/source_metadata.json": "0509b59b76a81e028453eb598409df83e059c12f49e8d2174dad14c45eb84043"
+  }
+}
